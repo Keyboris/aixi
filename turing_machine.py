@@ -10,9 +10,9 @@ class TuringMachine:
         self.start = start
         self.halt = halt
 
-    def step(self) -> tuple[bool, bool]:
+    def step(self) -> tuple[bool, int | None]:
         if self.current_state == self.halt:
-            return (True, False)
+            return (True, None)
 
         transition_index = self.current_state * len(self.alphabet) + self.tape[self.head_pos]
         (next_state, symbol_to_write, direction, emit) = self.transition[transition_index]
@@ -20,17 +20,18 @@ class TuringMachine:
         self.tape[self.head_pos] = symbol_to_write
         self.current_state = next_state
 
-        if emit:
-            #the machine chooses what it writes, so symbol % 2 still lets it emit either bit,
-            #and the stream stays binary whatever the alphabet size is
-            self.output.append(symbol_to_write % 2)
+        #the machine chooses what it writes, so symbol % 2 still lets it emit either bit,
+        #and the stream stays binary whatever the alphabet size is; None means this step emitted nothing
+        bit = symbol_to_write % 2 if emit else None
+        if bit is not None:
+            self.output.append(bit)
 
         if direction == 0:
             self.head_pos -= 1
         else: 
             self.head_pos += 1
         
-        return (next_state == self.halt, bool(emit))
+        return (next_state == self.halt, bit)
 
 
     def run(self, max_steps, max_bits=None) -> bool:
@@ -52,10 +53,30 @@ class TuringMachine:
             if halted:
                 self.status = "halted"
                 return True
-            if emitted and max_bits is not None:
+            #an emitted 0 must refresh the per-bit budget, so test for absence, not truthiness
+            if emitted is not None and max_bits is not None:
                 steps_left = max_steps
 
-        
+
+    def run_until_emit(self, budget) -> tuple[str, int | None]:
+
+        if budget is None or budget <= 0:
+            raise ValueError("budget must be a positive integer")
+        if self.current_state == self.halt:
+            self.status = "halted"
+            return ("halted", None)
+
+        for _ in range(budget):
+            halt, bit = self.step()
+            if bit is not None:
+                self.status = "emitted"
+                return ("emitted", bit)
+            if halt:
+                self.status = "halted"
+                return ("halted", None)
+        self.status = "stalled"
+        return ("stalled", None)
+
     def get_tape_as_string(self) -> str:
         return "".join(f"{val}" for pos, val in sorted(self.tape.items()))
 

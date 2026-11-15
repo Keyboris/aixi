@@ -10,7 +10,7 @@ from turing_machine import TuringMachine
 from TMEnumerator import TMEnumerator
 from encoder import Encoder
  
-def _simulate(program_string: str, utm: UniversalTuringMachine, max_steps: int, max_bits: int):
+def _simulate(program_string: str, utm: UniversalTuringMachine, max_steps: int, max_bits: int): #rework nahooi
     """Returns (output, status) or None if the program cannot be decoded/run.
     status is "halted", "stalled" (ran out of steps) or "capped" (still emitting at max_bits).
     All three keep their output: update() eliminates a program once the data runs past it."""
@@ -39,7 +39,7 @@ def _worker_simulate(program_string: str):
     return _simulate(program_string, _worker_utm, _worker_max_steps, _worker_max_bits)
  
  
-class _CandidateProgram:
+class _CandidateProgram: # Now represents a live, resumable machine. Can it be a string encoding or can be a tm directly?
     __slots__ = ("string", "output", "status")
  
     def __init__(self, string: str, output: list, status: str = None):
@@ -53,15 +53,17 @@ class _CandidateProgram:
  
 class SolomonoffPredictor:
  
-    def __init__(self, utm: UniversalTuringMachine,
-                 max_program_length: int,
-                 max_number_of_steps: int,
-                 samples: int = 10000,
-                 enumerator: TMEnumerator = None,
-                 processes: int | None = None,
-                 chunksize: int = 64,
-                 verbose: bool = False,
-                 max_number_of_bits: int = 100):
+    def __init__(self,
+                utm: UniversalTuringMachine,
+                max_program_length: int,
+                max_number_of_steps: int,
+                samples: int = 10000,
+                enumerator: TMEnumerator = None,
+                processes: int | None = None,
+                chunksize: int = 64,
+                verbose: bool = False,
+                max_number_of_bits: int = 100):
+
         if max_program_length < 0:
             raise ValueError("max_program_length must be non-negative")
         if max_number_of_steps is None or max_number_of_steps <= 0:
@@ -116,7 +118,7 @@ class SolomonoffPredictor:
             strings.append(program)
         return strings
  
-    def _simulate_all(self, program_strings: list, processes: int | None, chunksize: int) -> list:
+    def _simulate_all(self, program_strings: list, processes: int | None, chunksize: int) -> list:  #remove nahooi
         unique = list(dict.fromkeys(program_strings))
  
         if processes is None:

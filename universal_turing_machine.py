@@ -5,8 +5,15 @@ import math
 class UniversalTuringMachine:
     def decode(self, encoding: str):
         number_of_states = encoding.find("0")
+        if number_of_states < 2:
+            print("Encoding rejected! Number of states must be at least 2")
+            return False
+
         encoding = encoding[number_of_states+1:]
         alphabet_length = encoding.find("0")
+        if alphabet_length < 2:
+            print ("Encoding rejected! Alphabet length must be at least 2")
+            return False
         encoding = encoding[alphabet_length+1:]
 
         state_bits = math.ceil(math.log2(number_of_states)) if number_of_states > 1 else 1
@@ -16,6 +23,11 @@ class UniversalTuringMachine:
         encoding = encoding[state_bits:]
 
         halt_state = int(encoding[:state_bits], 2)
+
+        if start_state == halt_state:
+            print("Encoding rejected! Start state can not be equal to halt state!")
+            return False
+
         encoding = encoding[state_bits:]
 
         transition_function = list()
@@ -33,6 +45,7 @@ class UniversalTuringMachine:
             transition_function.append((new_state, new_symbol, direction, emit))
 
         blank_index = int(encoding[:symbol_bits], 2)
+    
 
         self.tm = TuringMachine(tuple(range(number_of_states)), alphabet_length, blank_index, transition_function, start_state, halt_state)
 
@@ -65,7 +78,8 @@ def main():
     print(f"program: {program} ({len(program)} bits)")
 
     utm = UniversalTuringMachine()
-    utm.decode(program)
+    if not utm.decode(program):
+        return False
     halted = utm.run_on_input("", 20)
     print(f"halted={halted} output={utm.tm.get_output_as_string()}")
 
