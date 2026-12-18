@@ -12,7 +12,9 @@ def bounded_kolmogorov(target_output: str, max_program_length: int, max_steps: i
             return max_program_length + 1
 
         try:
-            utm.decode(program)
+            #a rejected encoding leaves utm.tm unset (or holding the previous machine), so skip it
+            if not utm.decode(program):
+                continue
             halted = utm.run_on_input("", max_steps)
         except (ValueError, IndexError):
             continue

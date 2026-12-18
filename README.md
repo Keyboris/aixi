@@ -26,8 +26,11 @@ predictor into a full agent is not implemented yet.
 | `universal_turing_machine.py` | Decodes a binary string back into a machine and runs it. Also holds a shortest-first enumerator over all bit strings. |
 | `bounded_kolmogorov.py` | Computes `K_{l,t}(x)`: the length of the shortest program under `l` bits that outputs `x` within `t` steps. |
 | `TMEnumerator.py` | Stratified Monte Carlo sampler over the hypothesis space, with exact integer mass arithmetic and diagnostics. |
-| `solomonoff_predictor.py` | The universal predictor: samples programs, simulates them in parallel, filters by consistency with observations, predicts the next bit. |
+| `solomonoff_predictor.py` | The universal predictor: samples programs, keeps each as a live machine advanced one bit per observation, filters by consistency with observations, predicts the next bit. |
+| `test_predictor.py` | Tests for the machine, the sampler and the predictor (`python -m pytest test_predictor.py`, or `python test_predictor.py`). |
+| `convergence.py` | Regret and effective-sample-size plots over several environments (`convergence.pdf`/`.png`). Needs `numpy` and `matplotlib`. |
 | `docs/report.tex` | Full technical report — derivations, design rationale, worked encoding example, empirical results. |
+| `docs/research/next-steps-expectimax.md` | Research note: the roadmap from predictor to expectimax agent, with sources. |
 
 Every module has a `main()`, so each stage runs standalone:
 
@@ -39,7 +42,7 @@ python TMEnumerator.py            # sampler diagnostics: observed vs expected le
 python solomonoff_predictor.py    # predict a periodic sequence
 ```
 
-Requires Python 3.10+. Standard library only.
+Requires Python 3.10+. Standard library only, except `convergence.py`, which plots with `numpy` and `matplotlib`.
 
 ## Design decisions
 
@@ -66,15 +69,22 @@ and samples classes proportionally before drawing a uniform machine within the c
 class. `length_report()` cross-checks the sampled length distribution against the
 analytic one.
 
-**`K(x)` is an analysis tool, `2^-|p|` is the implementation.** Kolmogorov complexity is
-incomputable, so nothing in the predictor calls `bounded_kolmogorov`. Program weights are
-`2^(min_length - |p|)`, anchored at the shortest feasible program to keep the ratios in
-float range.
+**Live machines, advanced one bit per cycle.** Each candidate is a resumable
+`TuringMachine`. On every observation each survivor runs `run_until_emit(t)` until it emits
+its next bit, halts, or exceeds the per-cycle budget `t`. Nothing is precomputed, so there
+is no cap on sequence length. An agent needs this, because its percepts depend on actions
+that are chosen later. `restart()` rewinds the pool so one sampled prior can be replayed.
+
+**`K(x)` is an analysis tool; the prior lives in the sampling counts.** Kolmogorov
+complexity is incomputable, so nothing in the predictor calls `bounded_kolmogorov`. The
+sampler already draws each program with probability `∝ 2^-|p|`, so a program's weight is
+simply how many times it was drawn. Identical draws are merged into one machine with a
+count. Weighting by `2^-|p|` again would count the prior twice.
 
 ## Results
 
 On the repeating sequence `1,0,0,0,1,1,0,0,0,1,1,...`, `P(next=1)` moves
-`0.495, 0.076, 0.498, 0.753, 0.047, 0.996, 0.0, 0.998, 0.0, 1.0, 0.0, 1.0, ...` over eight
+`0.495, 0.076, 0.498, 0.753, 0.047, 0.996, 0.0, 0.998, 0.0, 1.0, 0.0, 1.0, ...` over twelve
 observations, and stays locked on from there. The survivor pool falls from roughly a
 million candidates to a stable handful without collapsing to zero — mass concentrating on
 the many weight-equivalent period-2 hypotheses, which is what the convergence argument

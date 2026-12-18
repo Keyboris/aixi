@@ -10,6 +10,19 @@ class TuringMachine:
         self.start = start
         self.halt = halt
 
+    def __repr__(self) -> str:
+        rows = [f"TuringMachine(states={len(self.states)}, alphabet={len(self.alphabet)}, "
+                f"start=q{self.start}, halt=q{self.halt}, blank={self.blank_index})"]
+        for index, (new_state, new_symbol, direction, emit) in enumerate(self.transition):
+            state, symbol = divmod(index, len(self.alphabet))
+            move = "R" if direction else "L"
+            rows.append(f"  (q{state}, {symbol}) -> "
+                        f"(q{new_state}, write={new_symbol}, move={move}, emit={emit})")
+        if getattr(self, "tape", None) is not None:
+            rows.append(f"  runtime: state=q{self.current_state}, head={self.head_pos}, "
+                        f"status={self.status}, output={self.get_output_as_string()!r}")
+        return "\n".join(rows)
+
     def step(self) -> tuple[bool, int | None]:
         if self.current_state == self.halt:
             return (True, None)
@@ -83,8 +96,19 @@ class TuringMachine:
     def get_output_as_string(self) -> str:
         return "".join(str(bit) for bit in self.output)
 
+    def clone(self) -> "TuringMachine":
+        """An independent copy of the machine, including its runtime configuration if it has one.
+        The description (states, alphabet, transition table) is never mutated, so it is shared."""
+        twin = TuringMachine.__new__(TuringMachine)
+        twin.__dict__.update(self.__dict__)
+        if getattr(self, "tape", None) is not None:
+            twin.tape = self.tape.copy()
+            twin.output = list(self.output)
+        return twin
+
     def reset(self, input_string: str):
-        program_dict = defaultdict(lambda: self.alphabet[self.blank_index])
+        blank = self.alphabet[self.blank_index]
+        program_dict = defaultdict(lambda: blank)
         for pos, c in enumerate(input_string):
             if (int(c) not in self.alphabet):
                 raise ValueError(f"character {c} at position {pos} is not in alphabet")

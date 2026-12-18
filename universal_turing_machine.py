@@ -48,6 +48,7 @@ class UniversalTuringMachine:
     
 
         self.tm = TuringMachine(tuple(range(number_of_states)), alphabet_length, blank_index, transition_function, start_state, halt_state)
+        return True
 
     def run_on_input(self, input_string: str, number_of_steps: int, max_bits: int = None) -> bool:
         self.tm.reset(input_string)

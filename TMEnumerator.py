@@ -14,6 +14,7 @@ class TMEnumerator:
         self.max_l = max_l
         self.samples = samples
         self.rng = rng if rng is not None else random.Random()
+        self._entries = {}
 
         self.classes = self._feasible_classes(max_l)
 
@@ -66,9 +67,12 @@ class TMEnumerator:
         if start >= halt:
             start += 1
 
-        # each entry is (new_state, new_symbol, direction, emit)
-        table = tuple((rng.randrange(n), rng.randrange(k), rng.randrange(2), rng.randrange(2))
-                      for _ in range(n * k))
+        # each entry is (new_state, new_symbol, direction, emit). Only 4nk distinct entries exist,
+        # so share one tuple per value: the predictor keeps every sampled machine alive at once
+        intern = self._entries.setdefault
+        table = tuple(intern(entry, entry) for entry in
+                      ((rng.randrange(n), rng.randrange(k), rng.randrange(2), rng.randrange(2))
+                       for _ in range(n * k)))
 
         return TuringMachine(tuple(range(n)), k, blank, table, start, halt)
 

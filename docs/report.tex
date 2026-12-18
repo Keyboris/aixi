@@ -487,37 +487,43 @@ environments are found, and hence predicted correctly, sooner.
 
 The implemented predictor approximates the infinite sum defining $M$ with a finite,
 sampled pool of candidate programs (Section~\ref{sec:sampling} describes how this pool is
-constructed). Each candidate is stored as a \texttt{\_CandidateProgram} holding its
-encoded string, a fixed prior weight, and its output as a list of bits, produced once
-during initialisation rather than recomputed on demand.
+constructed). Each \emph{distinct} sampled program is stored once as a
+\texttt{\_CandidateProgram} holding its encoded string, the number of times the sampler
+drew it, and the program itself as a live, resumable \texttt{TuringMachine}.
 
-\paragraph{Precomputing output.} A program's internal computation and the environment's
-observation stream operate on unrelated clocks: a program may need an arbitrary, a priori
-unknown number of internal steps to emit its next bit, while the environment supplies
-exactly one observation per interaction cycle. There is no meaningful way to interleave
-the two. Every candidate program is therefore run to completion (or to the step budget)
-once, up front, and its emitted output is stored as a fixed list; prediction and update
-thereafter only ever index into these precomputed lists, never re-simulate.
+\paragraph{Live machines.} A program's internal computation and the environment's
+observation stream run on unrelated clocks: a program may need an a priori unknown number
+of internal steps to emit its next bit, while the environment supplies exactly one
+observation per cycle. The two are interleaved by running each machine only until its
+next emission. In every cycle each surviving machine is resumed with
+\texttt{run\_until\_emit}$(t)$, which returns the next emitted bit, or reports that the
+machine halted or exceeded the per-cycle budget of $t$ steps first. The machine keeps its
+tape, head and state between cycles, so no work is repeated. The bit is computed lazily,
+the first time \texttt{predict\_next} or \texttt{update} needs it, and is cached until the
+observation arrives. An earlier version instead ran every program once, up front, to a
+fixed output cap and indexed into the stored outputs. That gives the same predictions for
+sequences shorter than the cap, but it cannot work once outputs depend on actions chosen
+later, as they do for an agent. This is the same incremental, per-cycle time-bounded
+computation that Hutter's AIXItl performs.
 
-\paragraph{Weight normalisation.} The raw prior weight of a program of length $\ell$ is
-$2^{-\ell}$; for $\ell$ in the hundreds, this underflows to exactly zero in ordinary
-floating-point arithmetic, silently deleting the program's influence. Every consumer of a
-weight in this implementation -- \texttt{predict\_next}, \texttt{get\_posterior} -- only
-ever computes a \emph{ratio} of weights, never a bare value in isolation. Multiplying every
-weight in the pool by the same constant therefore changes none of these ratios. The
-implementation exploits this by storing $2^{\,s-\ell}$ instead of $2^{-\ell}$, where $s$ is
-the shortest encoding length present in the sampled classes: the shortest program's weight
-becomes exactly $1.0$, and every other weight is a representable fraction of it, with no
-change to any prediction the system will ever output.
+\paragraph{Weights are sampling counts.} Because the sampler already draws each program
+with probability proportional to $2^{-|p|}$ (Section~\ref{sec:sampling}), the prior is
+carried entirely by how often each program appears in the pool. A program's weight is
+therefore its draw count, and no $2^{-|p|}$ factor is stored or applied. Applying it a
+second time would square the prior and over-penalise long programs. Identical draws are
+merged: at a 115-bit budget about half of all draws fall in the $2\times2$ class, which
+contains only $262{,}144$ machines, so merging avoids simulating the same machine many
+times. Counts are integers, so the underflow that raw $2^{-|p|}$ weights would cause never
+arises.
 
-\paragraph{Update and prediction.} On observing bit $b$ at position $n$, every surviving
-program whose recorded output at position $n$ disagrees with $b$, or whose output is too
-short to have an opinion at position $n$, is discarded, and the total surviving weight is
-recomputed as the sum over the remainder. Predicting the following bit sums the weight of
-survivors that are both \emph{live} (their output extends past the current position) and
-predict a $1$, divided by the total live weight -- programs that have run out of output
-are excluded from both numerator and denominator, since including them in the denominator
-alone would bias every prediction toward $0$.
+\paragraph{Update and prediction.} On observing bit $b$, every surviving program whose
+next bit differs from $b$, or which halted or stalled without emitting one, is discarded.
+Predicting the following bit sums the counts of survivors that are both \emph{live} (they
+emitted a next bit within the budget) and predict a $1$, divided by the total live count.
+Programs with no next bit are excluded from both numerator and denominator, since
+including them in the denominator alone would bias every prediction toward $0$.
+\texttt{restart} rewinds every sampled machine to its initial configuration, so one
+expensive sampled prior can be replayed against several environments.
 
 \section{Sampling the Hypothesis Space}
 \label{sec:sampling}
