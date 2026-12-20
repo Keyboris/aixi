@@ -516,6 +516,19 @@ contains only $262{,}144$ machines, so merging avoids simulating the same machin
 times. Counts are integers, so the underflow that raw $2^{-|p|}$ weights would cause never
 arises.
 
+\paragraph{Actions.} For an agent, the environment's next percept depends on the action
+the agent is about to take, so each program must receive it. At the start of every cycle the
+action's bits are written into the tape cells starting at the head, and the machine is then
+run until it has emitted one full percept of $l_X = l_O + l_R$ bits, reward bits first. The
+first step of the cycle necessarily reads the action, a percept can never depend on a later
+action, and neither the encoding nor the prior changes; the cost is that the written action
+overwrites a work-tape cell, so a machine that needs old actions must carry them in its state.
+Under this convention exactly $4{,}096$ of the $262{,}144$ machines in the $2\times2$ class
+implement the environment $r_k = a_k$, which the test suite verifies by exhaustive
+enumeration. Asking what a program \emph{would} emit for a candidate action is done on a copy
+of the machine, so the agent can query every action before choosing without disturbing the
+pool; only the action actually played advances the real machines.
+
 \paragraph{Update and prediction.} On observing bit $b$, every surviving program whose
 next bit differs from $b$, or which halted or stalled without emitting one, is discarded.
 Predicting the following bit sums the counts of survivors that are both \emph{live} (they

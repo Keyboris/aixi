@@ -53,7 +53,7 @@ def test_restart_rewinds_the_pool():
     for bit in (1, 1):
         p.update(bit)
     p.restart()
-    assert p.observations == [] and p.surviving_count == 4
+    assert p.history == [] and p.surviving_count == 4
     assert p.predict_next() == first == 0.25
 
 
@@ -191,15 +191,138 @@ def test_run_until_emit_rejects_a_useless_budget():
         raise AssertionError(f"budget {bad!r} was accepted")
  
  
+# ------------------------------------------------- actions (option A: write the action under the head)
+
+def two_state(rows):
+    """2x2 machine: q0 works with the two given rows, q1 halts."""
+    return TuringMachine((0, 1), 2, 0, tuple(rows) + ((1, 0, 1, 0), (1, 0, 1, 0)), 0, 1)
+
+ALWAYS_0 = two_state([(0, 0, 1, 1), (0, 0, 1, 1)])
+ALWAYS_1 = two_state([(0, 1, 1, 1), (0, 1, 1, 1)])
+COPY = two_state([(0, 0, 1, 1), (0, 1, 1, 1)])        # r = a: writes back the action it reads, emits it
+FLIP = two_state([(0, 1, 1, 1), (0, 0, 1, 1)])        # r = 1 - a
+# r = previous action (a_0 = 0): q0/q1 remember it, because option A overwrites the cell
+ECHO = TuringMachine((0, 1, 2), 2, 0, ((0, 0, 1, 1), (1, 0, 1, 1), (0, 1, 1, 1), (1, 1, 1, 1),
+                                       (2, 0, 1, 0), (2, 0, 1, 0)), 0, 2)
+
+
+def lesson_pool():
+    """The running example of the lessons: always-0 (4), always-1 (4), copy (2), flip (2), echo (1)."""
+    pool = [(m.clone(), c) for m, c in ((ALWAYS_0, 4), (ALWAYS_1, 4), (COPY, 2), (FLIP, 2), (ECHO, 1))]
+    return SolomonoffPredictor.from_machines(pool, 10, action_bits=1, percept_bits=1)
+
+
+def configuration(machine):
+    return (machine.current_state, machine.head_pos, dict(machine.tape), list(machine.output))
+
+
+def test_run_cycle_feeds_the_action_first():
+    echo = ECHO.clone()
+    echo.reset("")
+    assert [echo.run_cycle(a, 1, 10) for a in "110"] == ["0", "1", "1"]
+    copy = COPY.clone()
+    copy.reset("")
+    assert [copy.run_cycle(a, 1, 10) for a in "0110"] == list("0110")
+
+
+def test_run_cycle_reports_no_opinion():
+    one = TuringMachine((0, 1), 2, 0, ONE_BIT, 0, 1)   # emits one bit, then halts
+    one.reset("")
+    assert one.run_cycle("", 2, 10) is None           # a 2-bit percept never completes
+    silent = TuringMachine((0, 1), 2, 0, SILENT_LOOP, 0, 1)
+    silent.reset("")
+    assert silent.run_cycle("1", 1, 5) is None
+
+
+def test_lesson_one_numbers():
+    p = lesson_pool()
+    assert p.predict("1") == {"0": 7 / 13, "1": 6 / 13}     # exercise 1
+    p.update("1", "1")
+    assert p.surviving_count == 6
+    assert p.predict("0") == {"1": 4 / 6, "0": 2 / 6}       # exercise 2
+    assert p.predict("1") == {"1": 1.0}                     # exercise 3
+
+
+def test_queries_do_not_corrupt_the_pool():
+    # lesson 2: after h = 0 0, querying a=1 before a=0 must not leak into echo's memory
+    p = lesson_pool()
+    p.update("0", "0")
+    before = [configuration(c.machine) for c in p.candidate_programs]
+    assert p.predict("1") == {"0": 5 / 7, "1": 2 / 7}
+    assert p.predict("0") == {"0": 1.0}                     # 1/7 if the first query had moved echo
+    assert [configuration(c.machine) for c in p.candidate_programs] == before
+
+
+def test_sequence_prediction_queries_are_pure():
+    e = TMEnumerator(60, 3000, random.Random(5))
+    p = SolomonoffPredictor(60, 30, enumerator=e)
+    before = [configuration(c.machine) for c in p.candidate_programs]
+    p.predict_next()
+    assert [configuration(c.machine) for c in p.candidate_programs] == before
+
+
+def test_commit_matches_the_query():
+    # the real run in update() must agree with what predict() said, cycle after cycle
+    e = TMEnumerator(60, 3000, random.Random(6))
+    p = SolomonoffPredictor(60, 30, enumerator=e, action_bits=1, percept_bits=2)
+    rng = random.Random(0)
+    for _ in range(6):
+        a = str(rng.randrange(2))
+        promised = {id(c): c.query(a, 2, 30) for c in p.candidate_programs}
+        x = max(p.predict(a).items(), key=lambda kv: kv[1])[0] if p.predict(a) else "00"
+        p.update(x, a)
+        assert all(promised[id(c)] == x for c in p.candidate_programs)
+
+
+def test_widths_are_checked():
+    p = lesson_pool()
+    for bad in [lambda: p.predict(""), lambda: p.predict("01"), lambda: p.update("2", "0"),
+                lambda: p.update("1", "")]:
+        try:
+            bad()
+        except ValueError:
+            continue
+        raise AssertionError("a malformed action or percept was accepted")
+
+
+def test_copy_is_one_in_64_of_the_2x2_class():
+    # exhaustive: under option A, exactly 4096 of the 262144 2x2 machines implement r = a
+    import itertools
+    rng = random.Random(0)
+    sequences = ["0" * 10, "1" * 10, "01" * 5, "10" * 5] + \
+                ["".join(rng.choice("01") for _ in range(10)) for _ in range(10)]
+    entries = list(itertools.product(range(2), repeat=4))
+    count = 0
+    for blank in range(2):
+        for start, halt in ((0, 1), (1, 0)):
+            for table in itertools.product(entries, repeat=4):
+                tm = TuringMachine((0, 1), 2, blank, table, start, halt)
+                ok = True
+                for seq in sequences:
+                    tm.reset("")
+                    if any(tm.run_cycle(a, 1, 20) != a for a in seq):
+                        ok = False
+                        break
+                count += ok
+    assert count == 4096
+
+
+def test_model_learns_the_bandit():
+    from environments import DeterministicBandit
+    env = DeterministicBandit(seed=0)
+    p = SolomonoffPredictor(25, 20, enumerator=TMEnumerator(25, 20000, random.Random(2)),
+                            action_bits=1, percept_bits=1)
+    for _ in range(12):
+        a = env.rng.randrange(2)
+        o, r = env.step(a)
+        p.update(env.encode_percept(o, r), env.encode_action(a))
+    assert p.surviving_count > 0
+    assert p.predict("1") == {"1": 1.0}
+    assert p.predict("0") == {"0": 1.0}
+
+
 if __name__ == "__main__":
-    for t in (test_run_reports_why_it_stopped, test_budget_is_per_bit_only_with_max_bits,
-              test_zero_bits_still_refresh_the_per_bit_budget,
-              test_run_until_emit_reproduces_run, test_run_until_emit_silence_is_not_a_bit,
-              test_run_until_emit_keeps_the_bit_from_a_halting_step,
-              test_run_until_emit_rejects_a_useless_budget,
-              test_clone_is_independent, test_bounded_kolmogorov_skips_rejected_encodings,
-              test_counts_are_the_weights, test_predict_does_not_consume_a_bit,
-              test_restart_rewinds_the_pool, test_identical_draws_share_one_machine,
-              test_sampler_carries_the_prior, test_period_two_locks_on):
-        t()
-        print("ok", t.__name__)
+    for name, t in list(globals().items()):
+        if name.startswith("test_") and callable(t):
+            t()
+            print("ok", name)

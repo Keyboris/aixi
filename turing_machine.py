@@ -90,6 +90,27 @@ class TuringMachine:
         self.status = "stalled"
         return ("stalled", None)
 
+    def feed(self, symbols) -> None:
+        """Give the machine its input for this cycle (option A): write the symbols onto the tape,
+        starting at the cell under the head. The head does not move, so the next step reads symbols[0]."""
+        for offset, symbol in enumerate(symbols):
+            if symbol not in self.alphabet:
+                raise ValueError(f"symbol {symbol!r} is not in the alphabet")
+            self.tape[self.head_pos + offset] = symbol
+
+    def run_cycle(self, action: str, percept_bits: int, budget: int) -> str | None:
+        """One interaction cycle: feed the action bits, then run until percept_bits bits are emitted.
+        budget is per emitted bit. Returns the emitted percept as a bit string, or None if the
+        machine halts or stalls before the percept is complete (it has no opinion this cycle)."""
+        self.feed([int(bit) for bit in action])
+        bits = []
+        for _ in range(percept_bits):
+            _, bit = self.run_until_emit(budget)
+            if bit is None:
+                return None
+            bits.append(str(bit))
+        return "".join(bits)
+
     def get_tape_as_string(self) -> str:
         return "".join(f"{val}" for pos, val in sorted(self.tape.items()))
 

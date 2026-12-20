@@ -1,0 +1,14 @@
+{
+  "$comment": "F-003 orchestrator targets and limits. Copy to ~/.config/opencode/orchestrator.json or <project>/.opencode/orchestrator.json. claude needs `claude auth login` and Claude Agent connected; opencode needs acp.json (F-002).",
+  "orchestratorAgents": ["build"],
+  "targets": {
+    "claude": { "model": "claude-agent/sonnet", "description": "Claude Code (your Claude login). Strong at multi-file code work." },
+    "opencode": { "model": "acp/opencode", "description": "opencode acp, with its own loop and tools." },
+    "local": { "description": "This session's model in a fresh child." }
+  },
+  "maxRunning": 3,
+  "maxSteps": 40,
+  "timeoutMinutes": 30,
+  "maxQuestions": 3,
+  "attachments": { "maxFileKB": 64, "maxTotalKB": 256 }
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // opencode-t3 (local test install): ACP provider (F-002), orchestrator (F-003), the lineage panel (F-005) is loaded globally from ~/.config/opencode/cli.json.
+  // Remove this file and orchestrator.json, acp.json, agents/oc-worker.md in this folder to uninstall.
+  "plugins": ["/home/ivan/Documents/opencode-t3/packages/acp-provider", "/home/ivan/Documents/opencode-t3/packages/orchestrator"]
+}

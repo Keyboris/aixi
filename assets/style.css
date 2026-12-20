@@ -1,0 +1,154 @@
+/* Shared stylesheet for every lesson and reference page. */
+:root {
+  --ink: #1f1f1f;
+  --muted: #6b6b6b;
+  --rule: #d9d6cf;
+  --paper: #fffef9;
+  --panel: #f6f4ee;
+  --act: #2f5fa7;        /* actions: everything the agent sends */
+  --act-soft: #e3ebf7;
+  --per: #b06a12;        /* percepts: everything the environment sends */
+  --per-soft: #f8ecd9;
+  --ok: #2e7d4f;
+  --ok-soft: #e2f1e7;
+  --bad: #b3362f;
+  --bad-soft: #f6e1df;
+  --measure: 40rem;
+}
+
+* { box-sizing: border-box; }
+
+html { font-size: 18px; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "ET Book", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  line-height: 1.55;
+}
+
+main {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 3rem 1.25rem 5rem;
+}
+
+header.lesson { margin-bottom: 2.5rem; }
+header.lesson .kicker {
+  font-variant: small-caps; letter-spacing: .06em; color: var(--muted); font-size: .85rem;
+}
+h1 { font-weight: 400; font-size: 2.1rem; line-height: 1.15; margin: .2rem 0 .6rem; }
+h1 + .subtitle { font-style: italic; color: var(--muted); font-size: 1.1rem; margin: 0; }
+h2 { font-weight: 400; font-style: italic; font-size: 1.45rem; margin: 2.8rem 0 .6rem; }
+h3 { font-weight: 600; font-size: 1rem; margin: 1.6rem 0 .3rem; }
+
+p, li { hyphens: auto; }
+a { color: var(--act); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+code, kbd { font-family: "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace; font-size: .82em; }
+code { background: var(--panel); padding: .05em .3em; border-radius: 3px; }
+pre { background: var(--panel); padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; font-size: .9rem; line-height: 1.4; }
+pre code { background: none; padding: 0; }
+
+.act { color: var(--act); font-weight: 600; }
+.per { color: var(--per); font-weight: 600; }
+
+/* margin note: floats into the right margin on wide screens, inline on narrow ones */
+.note {
+  font-size: .82rem; color: var(--muted); line-height: 1.4;
+  border-left: 2px solid var(--rule); padding-left: .7rem; margin: .8rem 0;
+}
+@media (min-width: 1200px) {
+  .note {
+    float: right; clear: right; width: 15rem; margin: 0 -17.5rem .8rem 0;
+    border-left: none; padding-left: 0;
+  }
+}
+
+.callout {
+  background: var(--panel); border-left: 3px solid var(--rule);
+  padding: .8rem 1rem; margin: 1.2rem 0; border-radius: 0 4px 4px 0;
+}
+.callout.fix { border-left-color: var(--per); }
+.callout.ok  { border-left-color: var(--ok); }
+
+figure { margin: 1.6rem 0; }
+figure svg { width: 100%; height: auto; display: block; }
+figcaption { font-size: .85rem; color: var(--muted); margin-top: .4rem; }
+
+.mathblock { overflow-x: auto; margin: 1rem 0; }
+
+/* ---------------------------------------------------------------- exercises */
+.exercise {
+  border: 1px solid var(--rule); border-radius: 6px; padding: .9rem 1.1rem 1rem; margin: 1.4rem 0;
+  background: #fff;
+}
+.exercise .label {
+  font-variant: small-caps; letter-spacing: .05em; color: var(--muted); font-size: .8rem;
+}
+.exercise .q { margin: .2rem 0 .7rem; }
+.quiz ol.options { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
+.quiz ol.options li button {
+  width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: .45rem .75rem;
+}
+.quiz ol.options li button:hover { border-color: var(--muted); }
+.quiz ol.options li button.right { background: var(--ok-soft); border-color: var(--ok); }
+.quiz ol.options li button.wrong { background: var(--bad-soft); border-color: var(--bad); }
+.numeric .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.numeric input {
+  font: inherit; width: 8rem; padding: .3rem .5rem; border: 1px solid var(--rule); border-radius: 4px;
+}
+button.check, .btn {
+  font: inherit; font-size: .9rem; cursor: pointer; padding: .3rem .8rem; border-radius: 4px;
+  border: 1px solid var(--ink); background: var(--ink); color: var(--paper);
+}
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.act { background: var(--act); border-color: var(--act); color: #fff; }
+.feedback { margin: .6rem 0 0; font-size: .92rem; min-height: 1.2em; }
+.feedback.right { color: var(--ok); }
+.feedback.wrong { color: var(--bad); }
+.explain { display: none; margin: .5rem 0 0; font-size: .92rem; }
+.explain.shown { display: block; }
+
+/* ---------------------------------------------------------------- simulator */
+.sim { border: 1px solid var(--rule); border-radius: 6px; background: #fff; padding: 1rem 1.1rem; margin: 1.4rem 0; font-size: .92rem; }
+.sim .controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .9rem; }
+.sim .controls select { font: inherit; font-size: .85rem; }
+.sim .small { font-size: .8rem; color: var(--muted); }
+.tape { display: flex; flex-wrap: wrap; gap: 3px; margin: .3rem 0 1rem; min-height: 2.6rem; }
+.tape .cell {
+  min-width: 2.6rem; padding: .2rem .35rem; border-radius: 3px; text-align: center; line-height: 1.15;
+  font-family: "JetBrains Mono", Menlo, monospace; font-size: .8rem;
+}
+.tape .cell small { display: block; font-size: .65rem; opacity: .75; font-family: inherit; }
+.tape .cell.a { background: var(--act-soft); color: var(--act); }
+.tape .cell.x { background: var(--per-soft); color: var(--per); }
+.tape .cell.next { border: 1px dashed var(--act); background: transparent; color: var(--act); }
+.tape .empty { color: var(--muted); font-style: italic; }
+.sim table { border-collapse: collapse; width: 100%; margin-top: .4rem; }
+.sim th, .sim td { text-align: left; padding: .25rem .4rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.sim th { font-weight: 600; font-size: .8rem; color: var(--muted); }
+.sim tr.dead td { color: #aaa; text-decoration: line-through; }
+.sim tr.dead td.status { text-decoration: none; }
+.pred { display: grid; grid-template-columns: max-content 1fr max-content; gap: .3rem .6rem; align-items: center; }
+.bar { height: .9rem; background: var(--panel); border-radius: 2px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--per); }
+
+/* ---------------------------------------------------------------- navigation */
+nav.foot { margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: .9rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- reference pages */
+dl.glossary dt { font-weight: 600; margin-top: 1rem; }
+dl.glossary dd { margin: .15rem 0 0 1.2rem; }
+
+@media print {
+  html { font-size: 11pt; }
+  body { background: #fff; }
+  main { max-width: none; padding: 0; }
+  .sim, .exercise button, .controls, nav.foot { display: none; }
+  .note { float: none; width: auto; margin: .5rem 0; }
+  a { color: inherit; }
+  h2 { break-after: avoid; }
+  dl.glossary dt { break-after: avoid; }
+}

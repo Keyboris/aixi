@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glossary · Universal AI</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/math.js"></script>
+</head>
+<body>
+<main>
+<header class="lesson">
+  <div class="kicker">Reference</div>
+  <h1>Glossary</h1>
+  <p class="subtitle">Every term and symbol used in the lessons, defined once. Lessons stick to these names.</p>
+</header>
+
+<h2>The interaction</h2>
+<dl class="glossary">
+  <dt>cycle $k$</dt>
+  <dd>One round of interaction, $k = 1, 2, 3, \dots$: the agent sends $a_k$, then the environment replies with $x_k$. (<a href="https://arxiv.org/abs/cs/0701125">Hutter 2007, Def. 1</a>)</dd>
+
+  <dt><span class="act">action</span> $a_k \in \mathcal{A}$</dt>
+  <dd>What the agent sends in cycle $k$; $\mathcal{A}$ is a finite set, encoded in $l_A$ bits. Only the agent acts. Hutter writes $y_k$.</dd>
+
+  <dt><span class="per">percept</span> $x_k = (o_k, r_k) \in \mathcal{X} = \mathcal{O} \times \mathcal{R}$</dt>
+  <dd>The environment's whole reply in cycle $k$: one observation and one reward. Fixed width $l_X = l_O + l_R$ bits; Hutter orders it reward first, $x_k \equiv r_k o_k$. (<a href="https://arxiv.org/abs/0909.0801">Veness et al. 2011, §2</a>)</dd>
+
+  <dt>observation $o_k \in \mathcal{O}$</dt>
+  <dd>The part of the percept that carries information about the world; $l_O$ bits, possibly 0.</dd>
+
+  <dt>reward $r_k \in \mathcal{R}$</dt>
+  <dd>The part of the percept the agent tries to maximise, summed over future cycles; $l_R$ bits.</dd>
+
+  <dt>history $h$</dt>
+  <dd>Everything so far: $h = a_1 x_1 \cdots a_{k-1} x_{k-1}$, possibly followed by the current action $a_k$. (<a href="https://arxiv.org/abs/0909.0801">Veness et al. 2011, Def. 1</a>)</dd>
+
+  <dt>environment $\mu$</dt>
+  <dd>The true process producing percepts, a conditional distribution over percepts given past and current actions. Hidden from the agent. (Veness et al. use $\rho$ for any environment, Def. 2.)</dd>
+
+  <dt>chronological</dt>
+  <dd>A percept may depend on past and current actions, never on future ones. (<a href="https://arxiv.org/abs/0909.0801">Veness et al. 2011, eq. 2</a>; <a href="https://arxiv.org/abs/cs/0701125">Hutter 2007, §2.1</a> for chronological Turing machines.)</dd>
+</dl>
+
+<h2>The model</h2>
+<dl class="glossary">
+  <dt>model $\xi$</dt>
+  <dd>The agent's learned stand-in for $\mu$: the mixture over the pool. Outputs $\xi(x \mid h, a_k)$, a probability for every possible percept $x$, given the history and the action about to be played.</dd>
+
+  <dt>hypothesis, program $p$</dt>
+  <dd>One candidate environment in the pool. In this repo, a sampled Turing machine that reads actions and emits percept bits.</dd>
+
+  <dt>UTM</dt>
+  <dd>The interpreter that decodes and runs <em>one</em> program. Not the predictor; the predictor is the mixture over many programs.</dd>
+
+  <dt>draws $c(p)$</dt>
+  <dd>How many times the sampler drew $p$. Because the sampler draws $p$ with probability proportional to $2^{-|p|}$, $c(p)$ is the prior weight; nothing else is multiplied in.</dd>
+
+  <dt>survivors $S_h$</dt>
+  <dd>The programs that, fed the actions in $h$, emitted exactly the percepts in $h$.</dd>
+
+  <dt>prior</dt>
+  <dd>The probability of each program before any data: proportional to $2^{-|p|}$ for a program of $|p|$ bits. <code>TMEnumerator</code> samples from it, so in the code it shows up only as the counts $c(p)$.</dd>
+
+  <dt>configuration $s$</dt>
+  <dd>A machine's runtime state: <code>current_state</code>, <code>head_pos</code>, <code>tape</code>, <code>output</code> (the fields <code>TuringMachine.reset</code> sets). Running the machine changes it.</dd>
+
+  <dt>query</dt>
+  <dd>Asking a program "what would you emit if I played $a$?". Hypothetical, one per candidate action, run on a clone so the real configuration is untouched.</dd>
+
+  <dt>commit</dt>
+  <dd>Feeding the action $a_k$ the agent actually played to the real machine, running it to its percept, and keeping the program only if that equals $x_k$. The only place a real configuration moves.</dd>
+
+  <dt>clone</dt>
+  <dd><code>TuringMachine.clone()</code>: a copy of the configuration (new tape and output) sharing the unchanging transition table.</dd>
+
+  <dt>feeding the action (option A)</dt>
+  <dd>The way this repo gives a machine its action: at the start of each cycle, write $a_k$ into the tape cell under the head, then run <code>run_until_emit</code> $l_X$ times. Programs, encoding and prior are unchanged. Alternatives: action in the transition key (B), or a separate input tape as in Hutter's chronological Turing machines (C).</dd>
+
+  <dt>realisable</dt>
+  <dd>An environment is realisable in a class if some machine in it reproduces the environment's percepts on every action sequence. Under option A the bandit is realised by 4,096 of the 262,144 machines in the 2×2 class; echo needs 3×2.</dd>
+
+  <dt>predictive probability</dt>
+  <dd>For a pool of deterministic programs:
+  $$\xi(x \mid h, a) = \frac{\sum_{p \in S_h :\, p \text{ emits } x \text{ after } h a} c(p)}{\sum_{p \in S_h} c(p)},$$
+  with programs that stall or halt left out of both sums.</dd>
+</dl>
+
+<h2>Running example</h2>
+<dl class="glossary">
+  <dt>the bandit (<code>DeterministicBandit</code>)</dt>
+  <dd>$r_k = a_k$. $l_A = 1$, $l_O = 0$, $l_R = 1$, so $l_X = 1$. Pool: always-0 (4 draws), always-1 (4), copy $r_k = a_k$ (2), flip $r_k = 1 - a_k$ (2), echo $r_k = a_{k-1}$ with $a_0 = 0$ (1).</dd>
+</dl>
+
+<nav class="foot">
+  <a href="../lessons/0001-one-cycle-action-in-percept-out.html">Lesson 1 · One cycle</a>
+  <a href="../lessons/0002-action-before-percept.html">Lesson 2 · Action before percept</a>
+  <a href="../lessons/0003-feeding-the-action.html">Lesson 3 · Feeding the action</a>
+</nav>
+</main>
+</body>
+</html>

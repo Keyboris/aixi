@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3 · Write the action where the machine is already looking</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/math.js"></script>
+</head>
+<body>
+<main>
+
+<header class="lesson">
+  <div class="kicker">Lesson 3 · Feeding the action to a machine</div>
+  <h1>Write the action where the machine is already looking</h1>
+  <p class="subtitle">Three ways to get $a_k$ into a <code>TuringMachine</code>, what each one does to <code>encoder.py</code> and the prior, and the one to build first.</p>
+</header>
+
+<h2>Where your answer stands</h2>
+
+<p>You proposed <em>"a single tape reused by all programs"</em>. Half of that holds. The <em>content</em> is shared: every program in the pool is fed the same actions $a_1, a_2, \dots$, because there's only one real history. But a tape is also a head position and cells a machine can write to, and each machine reads at its own pace and has its own configuration. Lesson 2's queries clone that configuration per machine. So each machine needs its own copy, or at least its own read head. In Hutter's picture each environment program $q$ has its own input tape (<a href="https://arxiv.org/abs/cs/0701125">Hutter 2007, §2.1</a>).</p>
+
+<div class="callout fix">
+<p style="margin:0">You also said the program's definition must change, because it has to read a new tape. That's true if you add a tape, but adding a tape isn't the only option. There's a way to feed the action that changes how a machine is <em>run</em>, without changing what a program <em>is</em>. That changes how big a change stage 2 is.</p>
+</div>
+
+<h2>Where a machine looks</h2>
+
+<p>Here is the line in <code>TuringMachine.step</code> (<code>turing_machine.py:30–31</code>) that picks the transition:</p>
+
+<pre><code>transition_index = self.current_state * len(self.alphabet) + self.tape[self.head_pos]
+(next_state, symbol_to_write, direction, emit) = self.transition[transition_index]</code></pre>
+
+<p>A transition depends on exactly two things: the current state and the symbol under the head. Anything that should influence the machine's behaviour has to arrive in one of those two places, or you have to change this line.</p>
+
+<div class="exercise quiz" data-answer="3">
+  <div class="label">Check</div>
+  <div class="q">Which transition <code>step</code> fires depends on what?</div>
+  <ol class="options">
+    <li>the whole tape and the output</li>
+    <li>the history and the last percept</li>
+    <li>the state and the symbol under the head</li>
+    <li>the program length and the budget</li>
+  </ol>
+  <p class="explain"><code>current_state * k + tape[head_pos]</code>, nothing else. So the action has to end up in the state, or under the head, or in a changed version of this line.</p>
+</div>
+
+<h2>Option A: write the action under the head</h2>
+
+<p>At the start of cycle $k$, for an action of $l_A = 1$ bit:</p>
+
+<ol>
+  <li><code>tape[head_pos] = a_k</code>, overwriting whatever was there;</li>
+  <li><code>run_until_emit(t)</code>, $l_X$ times. The bits emitted are the percept. If the machine halts or stalls first, it has no opinion.</li>
+</ol>
+
+<p>What follows from this:</p>
+
+<ul>
+  <li><strong>The action can't be missed.</strong> The first step of every cycle reads the cell under the head, which now holds $a_k$.</li>
+  <li><strong>It's chronological by construction.</strong> $a_{k+1}$ isn't on the tape while $x_k$ is being computed.</li>
+  <li><strong>Programs don't change.</strong> <code>Encoder</code>, <code>UniversalTuringMachine.decode</code> and <code>TMEnumerator</code> are untouched, so the prior is exactly the one you already sample and validated in the report's sampler table.</li>
+  <li><strong>The cost is a clobbered cell.</strong> Whatever the machine had stored under its head is overwritten. A machine that needs past actions has to carry them in its state, as echo does below, or copy them somewhere else on the tape.</li>
+  <li><strong>Wider actions need a convention.</strong> For $l_A &gt; 1$, write the $l_A$ bits into consecutive cells starting at the head. For now the bandit has $l_A = 1$.</li>
+</ul>
+
+<p>The <em>copy</em> hypothesis from the running example, as a real 2×2 machine (25 bits, the cheapest class): state $q_0$ works and $q_1$ halts. Reading $s$ in $q_0$ writes $s$, moves right, emits $s \bmod 2$ and stays in $q_0$. So it emits exactly the action it was just given, and the next cycle's action lands on a fresh cell.</p>
+
+<div class="exercise numeric" data-answer="4096" data-hint="The start state's two rows are forced except the move direction: each must write the symbol it read, emit, and stay in the start state (going to halt would kill the next cycle). Then count the free choices: directions (2·2), the halt state's two rows (16 entries each), the blank (2), and which state is the halt state (2).">
+  <div class="label">Exercise 1</div>
+  <div class="q">The 2×2 class holds $262{,}144$ machines. Under option A, how many of them implement copy ($r_k = a_k$) on every action sequence?</div>
+  <p class="explain">$2 \cdot 2$ directions, $\times\, 16^2$ for the halt rows, $\times\, 2$ blanks, $\times\, 2$ halt labellings $= 4096$, which is $1/64$ of the class. I checked by enumerating all $262{,}144$ machines with your <code>TuringMachine</code> on 34 action sequences: exactly 4,096 implement copy and 4,096 flip, 12,288 each implement always-0 and always-1, and none implements echo.</p>
+</div>
+
+<p class="note">So lesson 1's draw counts (4, 4, 2, 2, 1) were invented. Under option A the real 2×2 class gives always-0 : copy $= 3 : 1$, and echo isn't in it at all: it first appears among the 3×2 machines. The running example keeps the invented counts so the earlier exercises stay valid.</p>
+
+<p>Echo ($r_k = a_{k-1}$, with $a_0 = 0$) has to remember the previous action across the clobbering, so it keeps it in its state. $q_0$ means "previous action was 0", $q_1$ means "previous action was 1", and $q_2$ halts. On reading the new action $a$, it writes and emits the remembered bit, then moves to the state for $a$:</p>
+
+<table style="border-collapse:collapse;width:100%;font-size:.92rem">
+  <thead><tr style="border-bottom:1px solid var(--rule)"><th style="text-align:left">(state, read)</th><th style="text-align:left">next state</th><th style="text-align:left">write</th><th style="text-align:left">move</th><th style="text-align:left">emit</th></tr></thead>
+  <tbody>
+    <tr><td>$(q_0, 0)$</td><td>$q_0$</td><td>0</td><td>R</td><td>yes</td></tr>
+    <tr><td>$(q_0, 1)$</td><td>$q_1$</td><td>0</td><td>R</td><td>yes</td></tr>
+    <tr><td>$(q_1, 0)$</td><td>$q_0$</td><td>1</td><td>R</td><td>yes</td></tr>
+    <tr><td>$(q_1, 1)$</td><td>$q_1$</td><td>1</td><td>R</td><td>yes</td></tr>
+    <tr style="color:#aaa"><td>$(q_2, \cdot)$</td><td>$q_2$</td><td>0</td><td>R</td><td>no</td></tr>
+  </tbody>
+</table>
+
+<div class="exercise quiz" data-answer="2">
+  <div class="label">Exercise 2</div>
+  <div class="q">Echo starts in $q_0$ on a blank tape. Trace it under option A with actions $a_1, a_2, a_3 = 1, 1, 0$. Which percepts $r_1 r_2 r_3$ does it emit?</div>
+  <ol class="options">
+    <li>1 1 0</li>
+    <li>0 1 1</li>
+    <li>0 0 1</li>
+    <li>1 0 1</li>
+  </ol>
+  <p class="explain">Cycle 1: in $q_0$ it reads 1, emits 0, goes to $q_1$. Cycle 2: in $q_1$ it reads 1, emits 1, stays in $q_1$. Cycle 3: in $q_1$ it reads 0, emits 1, goes to $q_0$. That's $a_{k-1}$ every time.</p>
+</div>
+
+<h2>Try it</h2>
+
+<p>The stepper uses your code's exact semantics: same table layout, same <code>symbol % 2</code> emission. Feed an action, then step or run to the percept. Check Exercise 2 on echo. Then pick <em>slow copy</em>: it reads the action on the first step, carries it in its state without emitting, and only emits on the second step. A cycle can take any number of steps up to the budget $t$.</p>
+
+<div id="stepper"></div>
+
+<h2>Options B and C: change the program instead</h2>
+
+<p><strong>B. Make the action part of the transition key.</strong> The table becomes $\delta(q, s, a)$, and the line above becomes <code>self.transition[(state * k + symbol) * n_actions + a]</code>. The action is visible on every step of the cycle, not just the first. But every table gets $|\mathcal{A}|$ times longer: <code>Encoder</code> writes $n k |\mathcal{A}|$ entries, <code>decode</code> reads them, and in <code>TMEnumerator</code> both <code>_encoding_length</code> and the exponent in <code>_class_size</code> change. The prior changes with them.</p>
+
+<div class="exercise numeric" data-answer="41" data-hint="Today a 2×2 program is 25 bits: header (n+1)+(k+1) = 6, start and halt 2·1 = 2, transitions n·k·(1+1+2) = 16, blank 1. Under B with |A| = 2, which term changes, and by how much?">
+  <div class="label">Exercise 3</div>
+  <div class="q">Under option B with $|\mathcal{A}| = 2$, how many bits is a 2×2 program? (Today it's 25.)</div>
+  <p class="explain">The transition term doubles from 16 to 32 bits, so $6 + 2 + 32 + 1 = 41$. Every machine's prior drops by $2^{-\text{(extra bits)}}$, and the extra bits grow with $nk$, so B pushes the prior even harder towards small machines.</p>
+</div>
+
+<p><strong>C. Hutter's separate input tape.</strong> This is your extra-tape idea. A second, read-only tape holds $a_1 a_2 \dots$, with its own head that only moves right. The transition key becomes (state, work symbol, input symbol), plus a bit per transition saying whether to advance the input head. It's the most faithful to Hutter's chronological Turing machines (<a href="https://arxiv.org/abs/cs/0701125">§2.1</a>), and a machine can re-read old actions without storing them. But it's the biggest change, touching <code>TuringMachine</code>, <code>Encoder</code>, <code>decode</code> and <code>TMEnumerator</code>, and it gives the longest programs for the same behaviour.</p>
+
+<div class="exercise quiz" data-answer="1">
+  <div class="label">Exercise 4</div>
+  <div class="q">Which option leaves <code>encoder.py</code>, <code>decode</code> and <code>TMEnumerator</code> unchanged?</div>
+  <ol class="options">
+    <li>A, the action under the head</li>
+    <li>B, the action in the key</li>
+    <li>C, a separate input tape</li>
+    <li>none, every option needs them</li>
+  </ol>
+  <p class="explain">A changes how a machine is run (write a symbol, then <code>run_until_emit</code>), not what a program is, so the encoding and the prior stay put. B and C both change the transition table, so they change the encoding, the class sizes and the prior.</p>
+</div>
+
+<h2>The decision, and what changes in the code</h2>
+
+<p>Build A first, the same recommendation as §2.2 of <code>docs/research/next-steps-expectimax.md</code>. Your validated prior stays valid, the bandit is realisable in the cheapest class at $1/64$ of its machines, and the code change is small. B and C are worth keeping as ablations for the report.</p>
+
+<p>Under A, stage 2 touches these places:</p>
+
+<ul>
+  <li><code>turing_machine.py</code>: a method to write the action symbol(s) under the head, and one to run a full cycle (feed, then $l_X$ emissions), returning the percept bits, or <code>None</code> if the machine halts or stalls.</li>
+  <li><code>solomonoff_predictor.py</code>: <code>predict(a)</code> returns $\xi(\cdot \mid h, a)$ by running each survivor's <em>clone</em> one cycle (lesson 2). <code>update(a, x)</code> commits by advancing the real machines and keeping the ones that emitted $x$. The current bit-sequence interface stays as the special case with no action ($l_A = 0$, $l_X = 1$), so the existing tests still apply.</li>
+  <li><code>encoder.py</code>, <code>universal_turing_machine.py</code>, <code>TMEnumerator.py</code>: no change.</li>
+  <li>Tests: queries are pure. A realisability test enumerates the 2×2 class and checks that 4,096 machines implement copy. And a learning test: after a few cycles of random actions on the bandit, $\xi(r{=}1 \mid h, a{=}1) \to 1$.</li>
+</ul>
+
+<h2>Recall</h2>
+
+<div class="exercise quiz" data-answer="3">
+  <div class="label">Recall 1 (from lesson 2)</div>
+  <div class="q">During a query, where is the action written?</div>
+  <ol class="options">
+    <li>on the real machine's own work tape</li>
+    <li>on one shared tape for every program</li>
+    <li>on the clone's tape, under its head</li>
+    <li>nowhere, since queries only read the history</li>
+  </ol>
+  <p class="explain">On a clone, so the real configuration doesn't move. Under option A, "feed" means writing under the clone's head.</p>
+</div>
+
+<div class="exercise quiz" data-answer="1">
+  <div class="label">Recall 2</div>
+  <div class="q">Under option A, what does a machine read on the first step of each cycle?</div>
+  <ol class="options">
+    <li>the action written under its head</li>
+    <li>the blank symbol to the right</li>
+    <li>the percept from the last cycle</li>
+    <li>the start state's first table row</li>
+  </ol>
+  <p class="explain">The action, because it was just written into the cell <code>step</code> reads.</p>
+</div>
+
+<h2>Read</h2>
+
+<p><strong>Primary source:</strong> <a href="https://arxiv.org/abs/cs/0701125">Hutter 2007, §2.1</a> (pp. 6–7), reread with option C in mind: the separate tapes, and the rule that a symbol must be written before it's read. Then <code>turing_machine.py:26–48</code>, <code>step</code> itself, since option A lives entirely in what's under the head when it's called.</p>
+
+<div class="callout ok">
+<p style="margin:0">Ask in the chat about anything unclear. When you're done, tell me, and I'll implement option A as described above.</p>
+</div>
+
+<nav class="foot">
+  <a href="0002-action-before-percept.html">← Lesson 2 · Action before percept</a>
+  <a href="../reference/glossary.html">Glossary</a>
+  <span>Next: lesson 4, planning (not written yet)</span>
+</nav>
+
+</main>
+
+<script src="../assets/quiz.js"></script>
+<script src="../assets/tm-stepper.js"></script>
+<script>
+const HALT2 = [[1, 0, 1, 0], [1, 0, 1, 0]];
+TMStepper(document.getElementById("stepper"), {
+  lX: 1, actions: [0, 1], budget: 100,
+  machines: [
+    { name: "copy (2×2, 25 bits)", n: 2, k: 2, blank: 0, start: 0, halt: 1,
+      table: [[0, 0, 1, 1], [0, 1, 1, 1], ...HALT2],
+      note: "r = a: writes back the action it reads and emits it." },
+    { name: "flip (2×2, 25 bits)", n: 2, k: 2, blank: 0, start: 0, halt: 1,
+      table: [[0, 1, 1, 1], [0, 0, 1, 1], ...HALT2],
+      note: "r = 1 − a: writes and emits the other symbol." },
+    { name: "echo (3×2, 42 bits)", n: 3, k: 2, blank: 0, start: 0, halt: 2,
+      table: [[0, 0, 1, 1], [1, 0, 1, 1], [0, 1, 1, 1], [1, 1, 1, 1], [2, 0, 1, 0], [2, 0, 1, 0]],
+      note: "r = previous a: the state remembers the previous action, because option A overwrites the tape cell." },
+    { name: "slow copy (4×2, 53 bits)", n: 4, k: 2, blank: 0, start: 0, halt: 3,
+      table: [[1, 0, 1, 0], [2, 1, 1, 0], [0, 0, 1, 1], [0, 0, 1, 1], [0, 1, 1, 1], [0, 1, 1, 1], [3, 0, 1, 0], [3, 0, 1, 0]],
+      note: "r = a, but in two steps: reads the action silently, carries it in q1 or q2, emits on the next step." },
+  ],
+});
+</script>
+</body>
+</html>

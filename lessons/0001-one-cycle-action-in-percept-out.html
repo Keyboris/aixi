@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1 · One cycle: an action goes in, a percept comes out</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/math.js"></script>
+</head>
+<body>
+<main>
+
+<header class="lesson">
+  <div class="kicker">Lesson 1 · The agent–environment interface</div>
+  <h1>One cycle: an action goes in, a percept comes out</h1>
+  <p class="subtitle">What crosses the boundary between the agent and the environment, and what the model has to predict.</p>
+</header>
+
+<h2>Where your answer stands</h2>
+
+<p>Two parts of what you said hold. The pool keeps only the programs whose output matched the environment. And your reason the up-front design fails is the right one: a program's output has to depend on action bits that don't exist yet when you'd be precomputing it. Your extra tape for the agent's bits is what Hutter does: the environment is a <em>chronological Turing machine</em> whose input tape holds the agent's actions and whose output tape holds what it sends back (<a href="https://arxiv.org/abs/cs/0701125">Hutter 2007, §2.1</a>).</p>
+
+<div class="callout fix">
+<p style="margin:0">What needs fixing is the interface: <strong>what one percept is</strong>, <strong>what the model outputs</strong>, and <strong>where the reward is</strong>. That's this lesson, and nothing else.</p>
+</div>
+
+<p class="note">A small wording point: the UTM runs <em>one</em> program. The predictor (the model, $\xi$ below) is the mixture over the whole pool of programs the UTM runs.</p>
+
+<h2>One cycle</h2>
+
+<p>The agent and the environment interact in cycles $k = 1, 2, 3, \dots$ (<a href="https://arxiv.org/abs/cs/0701125">Hutter 2007, Def. 1</a>). In cycle $k$:</p>
+
+<ol>
+  <li>The agent sends an <span class="act">action</span> $a_k \in \mathcal{A}$, where $\mathcal{A}$ is a finite set of actions.</li>
+  <li>The environment replies with one <span class="per">percept</span> $x_k = (o_k, r_k) \in \mathcal{X} = \mathcal{O} \times \mathcal{R}$: an <em>observation</em> $o_k \in \mathcal{O}$ and a <em>reward</em> $r_k \in \mathcal{R}$, both from finite sets.</li>
+</ol>
+
+<p>Then cycle $k+1$ starts. Two consequences of this definition contradict your answer.</p>
+
+<p><strong>The environment doesn't act, it reacts.</strong> Its only output is the percept. "Action" always means the agent's output.</p>
+
+<p><strong>A percept is one cycle's reply, not everything so far.</strong> Everything so far has its own name, the <em>history</em>:</p>
+
+<div class="mathblock">$$h = a_1 x_1\, a_2 x_2 \cdots a_{k-1} x_{k-1}.$$</div>
+
+<p>(<a href="https://arxiv.org/abs/0909.0801">Veness et al. 2011, Def. 1</a> also lets a history end in an action, $h\,a_k$; you'll need that form in a minute.)</p>
+
+<figure>
+<svg viewBox="0 0 640 260" role="img" aria-label="Agent sends action a_k to environment, environment returns percept x_k; below, the history tape a1 x1 a2 x2 a3 x3 then a_k x_k">
+  <defs>
+    <marker id="ha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f5fa7"/></marker>
+    <marker id="hp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b06a12"/></marker>
+  </defs>
+  <g font-family="Palatino, Georgia, serif" font-size="15" fill="#1f1f1f">
+    <rect x="20" y="15" width="190" height="120" rx="6" fill="#fff" stroke="#1f1f1f"/>
+    <text x="115" y="40" text-anchor="middle" font-weight="600">agent</text>
+    <rect x="40" y="55" width="150" height="30" rx="4" fill="#f6f4ee" stroke="#d9d6cf"/>
+    <text x="115" y="75" text-anchor="middle" font-size="13">model ξ (the pool)</text>
+    <rect x="40" y="92" width="150" height="30" rx="4" fill="#fff" stroke="#d9d6cf" stroke-dasharray="4 3"/>
+    <text x="115" y="112" text-anchor="middle" font-size="13" fill="#6b6b6b">planner (later lessons)</text>
+
+    <rect x="430" y="15" width="190" height="120" rx="6" fill="#fff" stroke="#1f1f1f"/>
+    <text x="525" y="60" text-anchor="middle" font-weight="600">environment μ</text>
+    <text x="525" y="82" text-anchor="middle" font-size="13" fill="#6b6b6b">hidden from the agent</text>
+
+    <line x1="212" y1="45" x2="426" y2="45" stroke="#2f5fa7" stroke-width="2" marker-end="url(#ha)"/>
+    <text x="319" y="36" text-anchor="middle" fill="#2f5fa7">action a<tspan baseline-shift="sub" font-size="70%">k</tspan>  (l<tspan baseline-shift="sub" font-size="70%">A</tspan> bits)</text>
+    <line x1="428" y1="105" x2="214" y2="105" stroke="#b06a12" stroke-width="2" marker-end="url(#hp)"/>
+    <text x="319" y="126" text-anchor="middle" fill="#b06a12">percept x<tspan baseline-shift="sub" font-size="70%">k</tspan> = (o<tspan baseline-shift="sub" font-size="70%">k</tspan>, r<tspan baseline-shift="sub" font-size="70%">k</tspan>)  (l<tspan baseline-shift="sub" font-size="70%">O</tspan> + l<tspan baseline-shift="sub" font-size="70%">R</tspan> bits)</text>
+
+    <g font-family="Menlo, monospace" font-size="13" text-anchor="middle">
+      <rect x="40"  y="165" width="50" height="30" rx="3" fill="#e3ebf7"/><text x="65"  y="185" fill="#2f5fa7">a₁</text>
+      <rect x="96"  y="165" width="50" height="30" rx="3" fill="#f8ecd9"/><text x="121" y="185" fill="#b06a12">x₁</text>
+      <rect x="152" y="165" width="50" height="30" rx="3" fill="#e3ebf7"/><text x="177" y="185" fill="#2f5fa7">a₂</text>
+      <rect x="208" y="165" width="50" height="30" rx="3" fill="#f8ecd9"/><text x="233" y="185" fill="#b06a12">x₂</text>
+      <rect x="264" y="165" width="50" height="30" rx="3" fill="#e3ebf7"/><text x="289" y="185" fill="#2f5fa7">a₃</text>
+      <rect x="320" y="165" width="50" height="30" rx="3" fill="#f8ecd9"/><text x="345" y="185" fill="#b06a12">x₃</text>
+      <text x="401" y="185" fill="#6b6b6b">…</text>
+      <rect x="432" y="165" width="50" height="30" rx="3" fill="#fff" stroke="#2f5fa7" stroke-dasharray="4 3"/><text x="457" y="185" fill="#2f5fa7">a_k</text>
+      <rect x="488" y="165" width="50" height="30" rx="3" fill="#fff" stroke="#b06a12" stroke-dasharray="4 3"/><text x="513" y="185" fill="#b06a12">x_k ?</text>
+    </g>
+    <path d="M40,205 v8 h386 v-8" fill="none" stroke="#6b6b6b"/>
+    <text x="233" y="235" text-anchor="middle" font-size="14">history h = a₁x₁ … a<tspan baseline-shift="sub" font-size="70%">k−1</tspan>x<tspan baseline-shift="sub" font-size="70%">k−1</tspan></text>
+    <path d="M432,205 v8 h106 v-8" fill="none" stroke="#6b6b6b"/>
+    <text x="485" y="235" text-anchor="middle" font-size="14">cycle k</text>
+  </g>
+</svg>
+<figcaption>One cycle, and the history it extends. Blue is what the agent sends, amber is what the environment sends; the same colours are used everywhere in this course.</figcaption>
+</figure>
+
+<p><strong>The reward is inside the percept.</strong> It's the only thing that tells the agent what to want: the agent's goal is to collect as much reward as it can over its lifetime (<a href="https://arxiv.org/abs/0909.0801">Veness et al. 2011, §2, "Reward, Policy and Value Functions"</a>). Without $r_k$ there is nothing for expectimax to maximise, which is why your account of the loop couldn't yet reach the planner.</p>
+
+<p>In bits, each part has a fixed width: $l_A$ bits per action, $l_O$ per observation, $l_R$ per reward, so one percept is $l_X = l_O + l_R$ bits. Hutter writes the percept reward first, $x_k \equiv r_k o_k$ (<a href="https://arxiv.org/abs/cs/0701125">§2.1</a>).</p>
+
+<h2>What the model outputs</h2>
+
+<p>Before $x_k$ arrives, the model assigns a probability to <em>every possible percept</em>, given the history and the action about to be played:</p>
+
+<div class="mathblock">$$\xi(x \mid h, a_k) \quad \text{for every } x \in \mathcal{X}.$$</div>
+
+<p>This is Veness et al.'s predictive probability $\rho(x_n \mid ax_{&lt;n}\, a_n)$ (<a href="https://arxiv.org/abs/0909.0801">eq. 3</a>), with the agent's model in place of $\rho$. It's a distribution over percepts, not a single bit and not an action.</p>
+
+<p>For a pool of deterministic programs, define two things. The <em>survivors</em> $S_h$ are the programs that, fed the past actions $a_1, \dots, a_{k-1}$, emitted exactly $x_1, \dots, x_{k-1}$. The count $c(p)$ is how many times the sampler drew program $p$, which is its prior weight, exactly as in your <code>SolomonoffPredictor</code>. Then</p>
+
+<div class="mathblock">$$\xi(x \mid h, a) \;=\; \frac{\displaystyle\sum_{p \in S_h \,:\, p \text{ emits } x \text{ after } h\,a} c(p)}{\displaystyle\sum_{p \in S_h} c(p)}.$$</div>
+
+<p>That's your <code>predict_next</code> with two changes: each program is also fed $a$, and $x$ ranges over $l_X$-bit percepts instead of one bit. (Programs that stall drop out of the denominator, as they do now. None stall in this lesson.)</p>
+
+<h2>The running example: the bandit</h2>
+
+<p>The true environment is $r_k = a_k$: playing 1 pays 1, playing 0 pays 0. There's nothing to observe, so $l_O = 0$; one reward bit, $l_R = 1$; one action bit, $l_A = 1$. So $l_X = 1$ and the percept <em>is</em> the reward bit. The agent doesn't know the rule and has to learn it. This is <code>DeterministicBandit</code> from roadmap stage 1, and it stays the running example for the course.</p>
+
+<p>The agent's pool has five hypotheses, with the number of times the sampler drew each. The simpler rules were drawn more often:</p>
+
+<table style="border-collapse:collapse;width:100%;font-size:.95rem">
+  <thead><tr style="border-bottom:1px solid var(--rule)"><th style="text-align:left">hypothesis</th><th style="text-align:left">rule</th><th style="text-align:right">draws $c(p)$</th></tr></thead>
+  <tbody>
+    <tr><td>always-0</td><td>$r_k = 0$</td><td style="text-align:right">4</td></tr>
+    <tr><td>always-1</td><td>$r_k = 1$</td><td style="text-align:right">4</td></tr>
+    <tr><td>copy</td><td>$r_k = a_k$</td><td style="text-align:right">2</td></tr>
+    <tr><td>flip</td><td>$r_k = 1 - a_k$</td><td style="text-align:right">2</td></tr>
+    <tr><td>echo</td><td>$r_k = a_{k-1}$, with $a_0 = 0$</td><td style="text-align:right">1</td></tr>
+  </tbody>
+</table>
+<p class="note">Echo is the one that needs your extra tape for more than the current cycle: it has to remember the previous action.</p>
+
+<h2>Compute it by hand</h2>
+
+<div class="exercise numeric" data-answer="6/13" data-hint="Add the draws of every hypothesis that emits r = 1 when a₁ = 1, then divide by all 13. Echo has no previous action, so it uses a₀ = 0.">
+  <div class="label">Exercise 1</div>
+  <div class="q">The history is empty ($k = 1$). What is $\xi(r{=}1 \mid h, a_1{=}1)$?</div>
+  <p class="explain">always-1 (4) and copy (2) emit 1; always-0, flip and echo emit 0. So $6/13$.</p>
+</div>
+
+<div class="exercise numeric" data-answer="2/3" data-hint="First cross out every hypothesis that didn't emit r₁ = 1 when a₁ = 1. Then do Exercise 1 again on what's left, with a₂ = 0.">
+  <div class="label">Exercise 2</div>
+  <div class="q">The agent plays $a_1 = 1$ and the bandit returns $r_1 = 1$. Now $h = a_1 x_1 = 1\,1$. What is $\xi(r{=}1 \mid h, a_2{=}0)$?</div>
+  <p class="explain">Survivors: always-1 (4) and copy (2); always-0, flip and echo emitted 0 and are gone. With $a_2 = 0$, always-1 emits 1 and copy emits 0, so $4/6 = 2/3$.</p>
+</div>
+
+<div class="exercise numeric" data-answer="1" data-hint="Same survivors as Exercise 2. What does each of them emit when a₂ = 1?">
+  <div class="label">Exercise 3</div>
+  <div class="q">Same history $h = 1\,1$. What is $\xi(r{=}1 \mid h, a_2{=}1)$?</div>
+  <p class="explain">Both survivors emit 1 when $a_2 = 1$, so $6/6 = 1$.</p>
+</div>
+
+<div class="exercise quiz" data-answer="3">
+  <div class="label">Spot the pattern</div>
+  <div class="q">Exercises 2 and 3 have the same history $h$ but different answers. Why must $\xi$ take $a_k$ as an argument?</div>
+  <ol class="options">
+    <li>programs cannot halt without the action</li>
+    <li>the reward bits always copy it</li>
+    <li>the percept can depend on it</li>
+    <li>the history is stored in order</li>
+  </ol>
+  <p class="explain">The next percept is a function of the action about to be played, so the model is $\xi(x \mid h, a_k)$, not $\xi(x \mid h)$. This is also what planning will use: before choosing, the agent can ask "what do I expect if I play 0? if I play 1?" and compare.</p>
+</div>
+
+<h2>Play it</h2>
+
+<p>You are the agent. Repeat Exercise 2 here: play $a_1 = 1$ and compare the two rows for $a_2$. Then reset and play $a_1 = 0$ first. Which hypotheses survive now, and why is the agent less sure what playing 1 pays?</p>
+
+<div id="sim"></div>
+
+<h2>Recall</h2>
+
+<p>Scroll the page so the sections above are out of view, and answer from memory.</p>
+
+<div class="exercise quiz" data-answer="4">
+  <div class="label">Recall 1</div>
+  <div class="q">In cycle $k$, what does the environment send back to the agent?</div>
+  <ol class="options">
+    <li>its guess of agent's action</li>
+    <li>the entire history until now</li>
+    <li>all programs that still survive</li>
+    <li>one observation and one reward</li>
+  </ol>
+  <p class="explain">One percept $x_k = (o_k, r_k)$. The history is the sequence of all past actions and percepts.</p>
+</div>
+
+<div class="exercise quiz" data-answer="1">
+  <div class="label">Recall 2</div>
+  <div class="q">What does the model output in cycle $k$, before $x_k$ arrives?</div>
+  <ol class="options">
+    <li>a probability for every percept</li>
+    <li>the environment's next action bit</li>
+    <li>which action the agent takes</li>
+    <li>the history extended by one</li>
+  </ol>
+  <p class="explain">$\xi(x \mid h, a_k)$ for every $x \in \mathcal{X}$. Choosing the action is the planner's job, not the model's.</p>
+</div>
+
+<div class="exercise quiz" data-answer="2">
+  <div class="label">Recall 3</div>
+  <div class="q">For the bandit, how many bits wide is one percept?</div>
+  <ol class="options">
+    <li>$l_X = 0$</li>
+    <li>$l_X = 1$</li>
+    <li>$l_X = 2$</li>
+    <li>$l_X = k$</li>
+  </ol>
+  <p class="explain">$l_O = 0$ (nothing to observe) plus $l_R = 1$ (one reward bit). The width is fixed; it doesn't grow with $k$.</p>
+</div>
+
+<h2>Your turn, in code</h2>
+
+<p>This is the first slice of roadmap stage 1. Write the tests first, in a new <code>test_environments.py</code>:</p>
+
+<ol>
+  <li>Every bit string from <code>encode_percept(o, r)</code> has length $l_X$, and <code>decode_percept(encode_percept(o, r)) == (o, r)</code> for every valid $(o, r)$.</li>
+  <li>A random agent over 10,000 cycles averages a reward within $0.02$ of $0.5$.</li>
+  <li>Always playing 1 averages exactly 1.</li>
+</ol>
+
+<p>Then make them pass with a <code>DeterministicBandit</code> in a new <code>environments.py</code>: class attributes <code>action_bits = 1</code>, <code>obs_bits = 0</code>, <code>reward_bits = 1</code>; a <code>step(a)</code> returning <code>(o, r)</code> with $r = a$ and $o = 0$; and <code>encode_percept</code> / <code>decode_percept</code> with the reward bits first, as Hutter writes it.</p>
+
+<p>Finally, check this lesson against code: write the five hypotheses as Python functions <code>f(a, history)</code>, compute $\xi$ with the formula above, and reproduce Exercises 1–3 exactly ($6/13$, $2/3$, $1$). Use <code>fractions.Fraction</code> so the comparison is exact.</p>
+
+<h2>Read</h2>
+
+<p><strong>Primary source:</strong> <a href="https://arxiv.org/abs/0909.0801">Veness, Ng, Hutter, Uther &amp; Silver, "A Monte-Carlo AIXI Approximation", JAIR 2011</a>, §2 "The Agent Setting" (pp. 3–5). It defines exactly this lesson's objects, history (Def. 1), environment (Def. 2) and predictive probability (eq. 3), in the notation this course uses. For the picture of the two entangled tapes, read <a href="https://arxiv.org/abs/cs/0701125">Hutter 2007, §2.1</a> (pp. 6–7); note that he writes the action as $y_k$.</p>
+
+<div class="callout ok">
+<p style="margin:0">If anything here is unclear, ask in the chat. When you can say in two sentences what a percept is and what $\xi$ outputs, tell me, and lesson 2 will take up your extra-tape idea: how a Turing machine in the pool actually reads $a_k$.</p>
+</div>
+
+<nav class="foot">
+  <a href="../reference/glossary.html">Glossary</a>
+  <a href="0002-action-before-percept.html">Next: lesson 2 · The action goes in before the percept comes out →</a>
+</nav>
+
+</main>
+
+<script src="../assets/quiz.js"></script>
+<script src="../assets/mixture-sim.js"></script>
+<script>
+MixtureSim(document.getElementById("sim"), {
+  actions: [0, 1],
+  percepts: [0, 1],
+  perceptLabel: (x) => "r=" + x,
+  hypotheses: [
+    { name: "always-0", rule: "r = 0",          count: 4, f: () => 0 },
+    { name: "always-1", rule: "r = 1",          count: 4, f: () => 1 },
+    { name: "copy",     rule: "r = a",          count: 2, f: (a) => a },
+    { name: "flip",     rule: "r = 1 − a",      count: 2, f: (a) => 1 - a },
+    { name: "echo",     rule: "r = previous a", count: 1, f: (a, h) => (h.length ? h[h.length - 1].a : 0) },
+  ],
+  environments: [
+    { name: "the bandit: r = a", f: (a) => a },
+    { name: "r = 1 always",      f: () => 1 },
+    { name: "r = previous a",    f: (a, h) => (h.length ? h[h.length - 1].a : 0) },
+  ],
+  environment: 0,
+});
+</script>
+</body>
+</html>

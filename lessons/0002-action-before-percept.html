@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 2 · The action goes in before the percept comes out</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/math.js"></script>
+</head>
+<body>
+<main>
+
+<header class="lesson">
+  <div class="kicker">Lesson 2 · Adding actions to the current code</div>
+  <h1>The action goes in before the percept comes out</h1>
+  <p class="subtitle">What <code>next_bit</code> does today, why it can't simply be handed an action, and what has to change.</p>
+</header>
+
+<h2>Where your answer stands</h2>
+
+<p>Your restatement of lesson 1 holds, with one precision: the sums in $\xi(x \mid h, a)$ run over the <em>survivors</em> $S_h$, and "emits $x$" means "emits $x$ when fed the actions in $h$ and then $a$".</p>
+
+<div class="callout fix">
+<p style="margin:0">The error is in 2a: <em>"$a_k$ probably reaches the program after the distribution was computed and the vote was cast."</em> You were right that the agent evaluates every action before committing to one. What's wrong is what one evaluation is. Every evaluation of $\xi(x \mid h, a)$ feeds $a$ to the program first, and only then lets it emit.</p>
+</div>
+
+<h2>The order inside one cycle</h2>
+
+<p>Hutter fixes the order: "In the $k$th cycle $p$ writes $y_k$, $q$ reads $y_k$, $q$ writes $x_k \equiv r_k o_k$, $p$ reads $x_k$" (<a href="https://arxiv.org/abs/cs/0701125">Hutter 2007, §2.1</a>; $p$ is the agent, $q$ the environment, $y_k$ his name for $a_k$). Veness et al.'s chronological condition says the same from the other side: $a_n$ can't affect earlier percepts $x_{&lt;n}$, but $x_n$ may depend on $a_n$ (<a href="https://arxiv.org/abs/0909.0801">Veness et al. 2011, eq. 2</a>).</p>
+
+<p>The running example makes it concrete. The <em>copy</em> hypothesis emits $r_k = a_k$. It can't emit anything until it has read $a_k$, so a vote cast before the action arrives can't exist.</p>
+
+<p>Your intuition about evaluating every action survives as a distinction between two different calls, both of which feed an action to a program:</p>
+
+<ul>
+  <li>A <strong>query</strong> asks "what would you emit if I played $a$?" It's hypothetical. The agent makes one per candidate action, and it must not change the program.</li>
+  <li>A <strong>commit</strong> says "I played $a_k$ and the environment answered $x_k$." It feeds $a_k$ for real, runs the program to its percept, and keeps the program only if that percept equals $x_k$.</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 640 250" role="img" aria-label="From configuration s after history h, two dashed query branches run on clones for a=0 and a=1, and one solid commit branch advances the real machine with a_k">
+  <defs>
+    <marker id="h2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f5fa7"/></marker>
+    <marker id="h2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b6b6b"/></marker>
+  </defs>
+  <g font-family="Palatino, Georgia, serif" font-size="14" fill="#1f1f1f">
+    <circle cx="90" cy="125" r="42" fill="#fff" stroke="#1f1f1f"/>
+    <text x="90" y="121" text-anchor="middle" font-weight="600">s</text>
+    <text x="90" y="139" text-anchor="middle" font-size="12" fill="#6b6b6b">after h</text>
+
+    <path d="M130,108 C200,60 260,45 330,45" fill="none" stroke="#6b6b6b" stroke-dasharray="5 4" stroke-width="1.6" marker-end="url(#h2g)"/>
+    <text x="215" y="48" text-anchor="middle" font-size="13" fill="#6b6b6b">query a = 0 (on a clone)</text>
+    <rect x="335" y="28" width="150" height="34" rx="4" fill="#fff" stroke="#6b6b6b" stroke-dasharray="5 4"/>
+    <text x="410" y="50" text-anchor="middle" fill="#b06a12">emits x⁽⁰⁾</text>
+    <text x="560" y="50" text-anchor="middle" font-size="12" fill="#6b6b6b">clone discarded</text>
+
+    <path d="M132,125 L330,125" fill="none" stroke="#6b6b6b" stroke-dasharray="5 4" stroke-width="1.6" marker-end="url(#h2g)"/>
+    <text x="230" y="116" text-anchor="middle" font-size="13" fill="#6b6b6b">query a = 1 (on a clone)</text>
+    <rect x="335" y="108" width="150" height="34" rx="4" fill="#fff" stroke="#6b6b6b" stroke-dasharray="5 4"/>
+    <text x="410" y="130" text-anchor="middle" fill="#b06a12">emits x⁽¹⁾</text>
+    <text x="560" y="130" text-anchor="middle" font-size="12" fill="#6b6b6b">clone discarded</text>
+
+    <path d="M130,142 C200,190 260,205 330,205" fill="none" stroke="#2f5fa7" stroke-width="2.2" marker-end="url(#h2a)"/>
+    <text x="215" y="222" text-anchor="middle" font-size="13" fill="#2f5fa7">commit a_k (the real machine)</text>
+    <rect x="335" y="188" width="150" height="34" rx="4" fill="#e3ebf7" stroke="#2f5fa7"/>
+    <text x="410" y="210" text-anchor="middle">s′, emits x̂_k</text>
+    <text x="560" y="203" text-anchor="middle" font-size="12">keep iff x̂_k = x_k</text>
+  </g>
+</svg>
+<figcaption>Every query starts from the same configuration $s$ and leaves it untouched. Only the commit moves the real machine forward.</figcaption>
+</figure>
+
+<div class="exercise quiz" data-answer="2">
+  <div class="label">Check</div>
+  <div class="q">Inside cycle $k$, in what order does a candidate program handle the action and the percept?</div>
+  <ol class="options">
+    <li>emit $x_k$, then read $a_k$</li>
+    <li>read $a_k$, then emit $x_k$</li>
+    <li>emit $x_k$, never read $a_k$</li>
+    <li>read $x_k$, then emit $a_k$</li>
+  </ol>
+  <p class="explain">The program reads $a_k$ first. That holds for queries and commits alike; they differ only in whether the real machine is allowed to move.</p>
+</div>
+
+<h2>How the code works now</h2>
+
+<p>Call a machine's <em>configuration</em> $s$ the runtime fields that <code>reset</code> sets (<code>turing_machine.py:109</code>): <code>current_state</code>, <code>head_pos</code>, <code>tape</code> and <code>output</code>. <code>step</code> mutates all of them. <code>run_until_emit</code> (<code>turing_machine.py:74–91</code>) calls <code>step</code> until one bit comes out, so you can't learn a machine's next bit without moving it to a new configuration $s'$.</p>
+
+<p><code>_CandidateProgram.next_bit</code> (<code>solomonoff_predictor.py:21–26</code>) runs <code>run_until_emit</code> on the first call and caches the bit in <code>pending</code>; later calls return the cache. <code>predict_next</code> (lines 111–128) calls it for every survivor, which already advances every real machine to its next configuration. <code>update</code> (lines 98–109) calls it again, gets the cached bit, keeps the survivors whose bit matches, and resets their <code>pending</code> so the next cycle computes a fresh one.</p>
+
+<p>This works today for one reason: without actions, a machine in configuration $s$ has exactly one possible next bit. Query and commit are the same computation, so one run serves both, and the cache stops <code>predict_next</code> from stepping twice (that's what <code>test_predict_does_not_consume_a_bit</code> checks). With actions, a machine in $s$ has one possible future per action, and only one of them is real.</p>
+
+<h2>Find the bug</h2>
+
+<p>Suppose you take the obvious route: give <code>next_bit</code> an action argument, have it feed $a$ to the machine, then call <code>run_until_emit</code>, and leave everything else as it is.</p>
+
+<div class="exercise quiz" data-answer="3">
+  <div class="label">Exercise 1</div>
+  <div class="q">With the <code>pending</code> cache still in place, you call <code>next_bit(budget, 0)</code> and then <code>next_bit(budget, 1)</code> on the same candidate. What does the second call return?</div>
+  <ol class="options">
+    <li>a fresh bit for action one</li>
+    <li>an error because pending is set</li>
+    <li>the cached bit for action zero</li>
+    <li>nothing, because the machine has halted</li>
+  </ol>
+  <p class="explain"><code>pending</code> isn't <code>_UNKNOWN</code> any more, so the second call never runs the machine. Every action gets the answer computed for whichever action was asked first.</p>
+</div>
+
+<p>So delete the cache. Now each call really runs the machine, on its real configuration. Take the running example with history $h = a_1 x_1 = 0\,0$: the agent played 0 and the bandit paid 0. The survivors are always-0 (4 draws), copy (2) and echo (1). Echo's configuration remembers the previous action, which is 0.</p>
+
+<div class="exercise numeric" data-answer="2/7" data-hint="Of always-0, copy and echo, which emits r = 1 when a₂ = 1? Echo emits the previous action, a₁.">
+  <div class="label">Exercise 2</div>
+  <div class="q">What is the correct value of $\xi(r{=}1 \mid h, a_2{=}1)$?</div>
+  <p class="explain">Only copy emits 1. Always-0 emits 0, and echo emits $a_1 = 0$. So $2/7$.</p>
+</div>
+
+<div class="exercise numeric" data-answer="1/7" data-hint="Only echo has memory. After the a₂ = 1 query ran on the real machine, what does echo believe the previous action was?">
+  <div class="label">Exercise 3</div>
+  <div class="q">Without the cache and without clones, the agent queries $a_2 = 1$ first and then $a_2 = 0$. What does the second query report for $\xi(r{=}1 \mid h, a_2{=}0)$? (The correct value is 0.)</div>
+  <p class="explain">The first query wrote "previous action = 1" into echo's real configuration. The second query then emits 1, giving $1/7$ instead of $0$. The real machines are also one cycle ahead of the real history, and the commit would push them further.</p>
+</div>
+
+<div class="exercise quiz" data-answer="4">
+  <div class="label">Exercise 4</div>
+  <div class="q">Which existing method lets every query start from the same configuration $s$?</div>
+  <ol class="options">
+    <li><code>reset("")</code></li>
+    <li><code>run(budget)</code></li>
+    <li><code>get_tape_as_string()</code></li>
+    <li><code>clone()</code></li>
+  </ol>
+  <p class="explain"><code>clone()</code> (<code>turing_machine.py:99–107</code>) copies the configuration, giving a new <code>tape</code> dict and <code>output</code> list, and shares the transition table, which never changes. <code>reset("")</code> goes back to the start configuration and throws away everything learned from $h$.</p>
+</div>
+
+<h2>See it</h2>
+
+<p>The pool below starts after $h = 0\,0$. Untick <em>clone before each query</em>, then query $a = 1$ and then $a = 0$: you should reproduce Exercise 3, and every surviving machine is flagged: each has run more cycles than the history has. Tick it again, repeat, and compare. Then commit an action and watch which hypotheses survive.</p>
+
+<div id="sim"></div>
+
+<h2>What changes</h2>
+
+<p>The predictor's two methods split along the query/commit line:</p>
+
+<pre><code># query: pure, called once per candidate action; touches no real machine
+def predict(self, a) -> dict[percept, float]: ...
+    # for each survivor: twin = machine.clone(); feed a to twin;
+    # run twin until it has emitted l_X bits; add c(p) to that percept's tally
+
+# commit: called once per cycle, after the agent has chosen a and seen x
+def update(self, a, x) -> None: ...
+    # for each survivor: feed a to the real machine; run it until l_X bits;
+    # keep it iff the emitted percept == x. Then append (a, x) to the history.</code></pre>
+
+<p>Programs that halt or stall during a query have no opinion and drop out of both sums, as in <code>predict_next</code> now. During a commit they're eliminated, as in <code>update</code> now.</p>
+
+<p>The single-bit <code>pending</code> cache can't survive as it is. Either drop it, and let the commit run each real machine again (cost per survivor per cycle: $|\mathcal{A}|$ clone-and-runs plus one real run), or cache one twin and its percept per action and let the commit adopt the twin for the real $a_k$ (<code>candidate.machine = twin</code>), discarding the rest.</p>
+
+<div class="exercise quiz" data-answer="1">
+  <div class="label">Exercise 5</div>
+  <div class="q">The agent has queried both actions and chosen $a_k$. What's the cheapest correct way to advance a survivor's real machine?</div>
+  <ol class="options">
+    <li>adopt the twin queried with $a_k$</li>
+    <li>rerun it from start on $h$</li>
+    <li>query again without any clone</li>
+    <li>keep the configuration from before $h$</li>
+  </ol>
+  <p class="explain">The twin from the $a_k$ query is already in exactly the configuration a real run would produce, and it has already emitted its percept, so the commit only has to compare that percept with $x_k$.</p>
+</div>
+
+<p class="note">MC-AIXI meets the same problem at a larger scale: after simulating hypothetical futures, its model "now needs to be restored". Copying its context trees was too slow, so it undoes the updates instead (<a href="https://arxiv.org/abs/0909.0801">Veness et al. 2011, §6, p. 28</a>). Cloning one Turing machine configuration is cheap by comparison.</p>
+
+<p>This lesson leaves one thing open on purpose: what "feed $a$ to the machine" means inside <code>TuringMachine</code>. That's lesson 3, and it's where your shared-tape idea, and your question about whether <code>encoder.py</code> and the prior change, get answered.</p>
+
+<h2>Recall</h2>
+
+<div class="exercise quiz" data-answer="2">
+  <div class="label">Recall 1 (from lesson 1)</div>
+  <div class="q">What does $\xi$ condition on?</div>
+  <ol class="options">
+    <li>only the history so far</li>
+    <li>the history and the action</li>
+    <li>only the action being played</li>
+    <li>the reward the agent wants</li>
+  </ol>
+  <p class="explain">$\xi(x \mid h, a_k)$: the history and the action about to be played.</p>
+</div>
+
+<div class="exercise quiz" data-answer="3">
+  <div class="label">Recall 2</div>
+  <div class="q">Which call is allowed to change a real machine's configuration?</div>
+  <ol class="options">
+    <li>every query, for each action</li>
+    <li>neither, both must use clones</li>
+    <li>only the commit of $a_k$</li>
+    <li>only the first query made</li>
+  </ol>
+  <p class="explain">Queries are hypothetical and run on clones. The commit is the only place the real history grows, so it's the only place a real machine moves.</p>
+</div>
+
+<div class="exercise quiz" data-answer="1">
+  <div class="label">Recall 3</div>
+  <div class="q">Why can today's code use one run for both <code>predict_next</code> and <code>update</code>?</div>
+  <ol class="options">
+    <li>without actions, one future per machine</li>
+    <li>the cache stored every possible bit</li>
+    <li>clone was called inside next_bit already</li>
+    <li>update reset each machine to start</li>
+  </ol>
+  <p class="explain">With no action input, a configuration determines the next bit, so asking and committing are the same computation.</p>
+</div>
+
+<h2>Your turn, in code</h2>
+
+<p>You can do this before any action exists, and it's exactly the shape stage 2 needs. Write the test first, in <code>test_predictor.py</code>:</p>
+
+<ol>
+  <li><strong>Queries are pure.</strong> For every candidate, record <code>(current_state, head_pos, dict(tape), list(output))</code>, call <code>predict_next()</code>, and assert nothing changed. This fails today, because <code>predict_next</code> advances the real machines.</li>
+  <li>Make it pass: <code>predict_next</code> runs clones, and <code>update</code> advances the real machines, either by running them or by adopting the twin. Decide what happens to <code>pending</code>.</li>
+  <li>The existing tests must still pass unchanged, in particular <code>test_counts_are_the_weights</code>, <code>test_predict_does_not_consume_a_bit</code> and <code>test_period_two_locks_on</code>.</li>
+</ol>
+
+<p>Lesson 1's task, <code>DeterministicBandit</code> in <code>environments.py</code>, is still open too.</p>
+
+<h2>Read</h2>
+
+<p><strong>Primary source:</strong> <a href="https://arxiv.org/abs/cs/0701125">Hutter 2007, "Universal Algorithmic Intelligence", §2.1</a> (pp. 6–7), for the order within a cycle and the two entangled tapes. Then <a href="https://arxiv.org/abs/0909.0801">Veness et al. 2011, §6, "Efficient Combination of FAC-CTW with ρUCT"</a> (p. 28), one paragraph on why a planner has to restore its model after every hypothetical simulation.</p>
+
+<div class="callout ok">
+<p style="margin:0">Ask in the chat about anything unclear. When you can explain why <code>predict</code> must use clones and what the commit does, tell me, and lesson 3 will cover how a Turing machine reads $a$.</p>
+</div>
+
+<nav class="foot">
+  <a href="0001-one-cycle-action-in-percept-out.html">← Lesson 1 · One cycle</a>
+  <a href="../reference/glossary.html">Glossary</a>
+  <a href="0003-feeding-the-action.html">Next: lesson 3 · Feeding the action →</a>
+</nav>
+
+</main>
+
+<script src="../assets/quiz.js"></script>
+<script src="../assets/stateful-pool-sim.js"></script>
+<script>
+const none = () => ({}), show0 = () => "—";
+StatefulPoolSim(document.getElementById("sim"), {
+  actions: [0, 1],
+  percepts: [0, 1],
+  perceptLabel: (x) => "r=" + x,
+  hypotheses: [
+    { name: "always-0", count: 4, init: none, step: (s) => [s, 0], show: show0 },
+    { name: "always-1", count: 4, init: none, step: (s) => [s, 1], show: show0 },
+    { name: "copy",     count: 2, init: none, step: (s, a) => [s, a], show: show0 },
+    { name: "flip",     count: 2, init: none, step: (s, a) => [s, 1 - a], show: show0 },
+    { name: "echo",     count: 1, init: () => ({ prev: 0 }),
+      step: (s, a) => [{ prev: a }, s.prev], show: (s) => "previous action = " + s.prev },
+  ],
+  environment: { name: "the bandit", init: none, step: (s, a) => [s, a] },
+  history: [0],
+});
+</script>
+</body>
+</html>

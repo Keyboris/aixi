@@ -1,0 +1,12 @@
+{
+  "$comment": "F-002 example. Copy to ~/.config/opencode/acp.json or <project>/.opencode/acp.json. Each agent becomes the model acp/<name>.",
+  "agents": {
+    "opencode": {
+      "command": ["opencode", "acp"],
+      "env": { "XDG_DATA_HOME": "~/.local/share/opencode-t3/inner" },
+      "approval": "ask",
+      "idleTimeoutMs": 600000
+    }
+  },
+  "maxProcesses": 4
+}
