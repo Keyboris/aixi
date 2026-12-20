@@ -41,10 +41,11 @@ This report documents the design and implementation of an AIXItl agent -- a
 computable approximation of Hutter's universal artificial intelligence agent AIXI --
 together with the machinery required to build it: Turing and universal Turing machines,
 a bounded Kolmogorov complexity calculator, a Solomonoff universal predictor with a
-stratified Monte Carlo sampler over its hypothesis space, and (in future work) an
-expectimax planner operating over a toy environment. The work is organised as a sequence
-of self-contained stages, each described in its own section, together with a retrospective
-on the development process itself.
+stratified Monte Carlo sampler over its hypothesis space, its extension to an
+action-conditional environment model that learns simple toy environments from the agent's
+actions, and (in future work) an expectimax planner that chooses those actions. The work is
+organised as a sequence of self-contained stages, each described in its own section,
+together with a retrospective on the development process itself.
 \end{abstract}
 
 \section{Introduction and Motivation}
@@ -63,14 +64,21 @@ tuning is required.
 
 The corresponding drawback is that AIXI is uncomputable. Evaluating the universal mixture
 requires simulating infinitely many programs, including non-halting ones, which is
-equivalent to solving the halting problem. To circumvent this, I implement \textbf{AIXItl},
-a tractable approximation that restricts the hypothesis space to programs of length at
-most $l$, each simulated for at most $t$ steps. This preserves the theoretical guarantees
-of AIXI for any environment whose generating program fits within these bounds, while
-remaining implementable on ordinary hardware. Alternative routes to tractability
-exist -- most notably MC-AIXI, which employs Monte Carlo sampling within the Solomonoff
-predictor -- and, as later sections show, the practical demands of running this project on
-consumer hardware pushed the implementation in a similar direction independently.
+equivalent to solving the halting problem. To circumvent this, I implement a
+time- and length-bounded approximation in the spirit of \textbf{AIXItl}: the hypothesis
+space is restricted to programs of length at most $l$, each simulated for at most $t$ steps
+per interaction cycle. Strictly, this is the bounded mixture Hutter calls
+AI$\xi^{\tilde t\tilde l}$; his AIXItl algorithm additionally searches for proofs that a
+policy achieves a claimed value, which is not attempted here (Hutter, \emph{Universal
+Algorithmic Intelligence}, 2007, \S6, \url{https://arxiv.org/abs/cs/0701125}). The bounds
+preserve the guarantees of the mixture for any environment whose generating program fits
+within them, while remaining implementable on ordinary hardware. Alternative routes to
+tractability exist -- most notably MC-AIXI (Veness et al., 2011,
+\url{https://arxiv.org/abs/0909.0801}), which replaces the universal mixture with a cheaper
+model class, Context Tree Weighting, and replaces exact expectimax with Monte Carlo tree
+search. As later sections show, the practical demands of running this project on consumer
+hardware pushed it towards Monte Carlo methods as well, here in sampling the hypothesis
+space itself.
 
 \section{Turing Machines and the Universal Turing Machine}
 \label{sec:turing}
@@ -639,22 +647,45 @@ how sharply the Solomonoff prior favours short descriptions.
 
 \subsection{Convergence on Structured Sequences}
 
+All results in this section use a prior of $2{,}000{,}000$ draws with $l = 115$ bits and a
+budget of $t = 100$ steps per emitted bit, sampled with a fixed seed; the pool holds
+$1{,}214{,}610$ distinct programs.
+
 Fed the periodic sequence $0,1,0,1,0,1,\ldots$, the predictor's estimate of
-$P(\text{next}=1)$ evolved as $0.500 \to \sim\!0 \to 0.518 \to 0.769 \to 0.137 \to 1.000
-\to \sim\!0 \to 1.000$ over the first eight observations: an initial guess of pure
-uncertainty, a confident (and correct) guess of "more zeros" after the first zero is seen,
-a period of readjustment as the alternating pattern reveals itself, and a locked-on,
-correct prediction from the sixth observation onward. The corresponding survivor count
-falls from roughly one million candidate programs to a stable, non-collapsing few over the
-same span -- the signature the theory of Section~\ref{sec:convergence} predicts: mass
+$P(\text{next}=1)$ evolved as $0.493 \to 0.096 \to 0.463 \to 0.737 \to 0.075 \to 0.980
+\to 0.006 \to 0.998$ over the first eight observations: an initial guess of near-total
+uncertainty, a confident but \emph{wrong} guess of "more zeros" after the first zero is seen
+(the cheapest machines simply repeat their first bit), a period of readjustment as the
+alternating pattern reveals itself, and predictions within $0.1$ of the correct bit from
+the fifth observation onward. The surviving pool falls from $554{,}886$ draws after the
+first observation to a stable $5{,}965$ -- the signature the theory of Section~\ref{sec:convergence} predicts: mass
 concentrating on the (many, weight-equivalent, all period-2-consistent) surviving
 hypotheses rather than being exhausted entirely.
+
+The period-five sequence $1,0,0,0,1,1,0,0,0,1,\ldots$ needs more state and is learned
+more slowly: predictions are within $0.1$ of the correct bit from the eleventh observation
+onward, by which point $13$ programs survive.
+
+\subsection{Learning an Environment from Actions}
+
+The same prior, run as an action-conditional model (one action bit, one reward bit, no
+observation), was fed random actions in two toy environments. In the bandit $r_k = a_k$,
+the model's $\xi(r{=}1 \mid h, a{=}1)$ reached $0.95$ after five cycles and $1.0$ after
+eight, while $\xi(r{=}1 \mid h, a{=}0)$ fell to about $0.01$; about $28{,}000$ draws
+survive, of which roughly $16{,}000$ are expected to be the $2\times2$ machines that copy
+the action ($1/64$ of that class). In \emph{arm-then-collect}, where a reward of $1$ is paid
+only for playing $0$ immediately after a $1$, the pool shrank to $172$ distinct programs
+within twenty cycles. By then the model predicted the payoff after an arming $1$ with
+probability between $0.75$ and $0.99$, but remained uncertain after two consecutive $0$s
+(about $0.36$ instead of $0$) -- a history that random actions produce rarely, and one an
+agent choosing its own actions would have reason to test. Choosing those actions is the job
+of the expectimax planner, which is not yet implemented.
 
 \subsection{Failure on Sequences Requiring Counters}
 
 Not every computable sequence is found. A hand-constructed "doubling blocks" sequence
 (runs of $0$s and $1$s of length $1,1,2,2,4,4,8,8,\ldots$) drove the survivor count to
-exactly zero after roughly fifteen observations, at which point \texttt{predict\_next}
+exactly zero after eleven observations, at which point \texttt{predict\_next}
 falls back to an uninformative $0.5$. This is a distinct failure mode from a wrong but
 confident prediction: it indicates that no program in the two-million-sample pool
 generates this sequence, not that the predictor converged incorrectly. The reason is
@@ -670,11 +701,12 @@ no guarantee otherwise.
 
 A genuinely stochastic source, such as a biased coin with $P(1)=0.7$, cannot be modelled
 by this implementation at all, for a structural reason rather than an insufficient sample
-budget: every candidate program runs on an empty input tape and produces one fixed,
-deterministic output string. There is no true generating \emph{program} for a stochastic
-source among deterministic candidates -- observing enough bits from a Bernoulli process
-eliminates every fixed-output hypothesis in turn, and the survivor pool collapses to
-nothing regardless of how it is sampled. The theoretically correct extension, present in
+budget: every candidate program is a deterministic function of the actions it has been fed,
+and is eliminated by its first wrong percept. There is no true generating \emph{program}
+for a stochastic source among deterministic candidates -- observing enough outcomes of a
+Bernoulli process eliminates every hypothesis in turn, and the survivor pool collapses to
+nothing regardless of how it is sampled. In the coin-guessing environment ($P(1) = 0.7$,
+the agent guessing each flip) a pool of $300{,}000$ draws was empty after six cycles. The theoretically correct extension, present in
 Hutter's original formulation but not implemented here, equips the universal machine with
 a second, read-only random input tape that programs may consult during execution; $M$
 then becomes a probability-weighted sum over program \emph{behaviours} rather than a hard
@@ -683,7 +715,15 @@ represent a stochastic process by reading random bits and using them to bias its
 output. Implementing this extension -- a second input tape, multiple simulation runs per
 candidate with different random seeds, and a corresponding change to how a program's
 weight contributes to $M(x)$ -- is identified here as concrete future work rather than
-attempted in the current implementation.
+attempted in the current implementation. A cheaper alternative keeps the deterministic
+programs but replaces hard elimination with a likelihood: a program that predicts the
+observed percept is scaled by $1 - \varepsilon$, and one that does not by a small
+$\varepsilon$, so the pool degrades gracefully instead of emptying.
 
+
+\section{Retrospective}
+\label{sec:retrospective}
+
+% To be written.
 
 \end{document}

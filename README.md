@@ -4,8 +4,10 @@ A from-scratch implementation of the machinery behind **AIXI** — Hutter's univ
 artificial intelligence agent — built bottom-up in pure Python with no dependencies.
 
 AIXI is uncomputable: evaluating its universal mixture means simulating every program,
-including the ones that never halt. This repo builds **AIXI*tl***, the tractable
-approximation that bounds programs to length `l` and runs each for at most `t` steps,
+including the ones that never halt. This repo builds a time- and length-bounded
+approximation: programs are limited to `l` bits and each runs for at most `t` steps per
+cycle. That is Hutter's bounded mixture AIξ^tl, the stepping stone to the AIXI*tl*
+algorithm, which additionally searches for proofs of each policy's value. It is built
 starting from the Turing machine and working up:
 
 ```
@@ -98,30 +100,44 @@ count. Weighting by `2^-|p|` again would count the prior twice.
 
 ## Results
 
-On the repeating sequence `1,0,0,0,1,1,0,0,0,1,1,...`, `P(next=1)` moves
-`0.495, 0.076, 0.498, 0.753, 0.047, 0.996, 0.0, 0.998, 0.0, 1.0, 0.0, 1.0, ...` over twelve
-observations, and stays locked on from there. The survivor pool falls from roughly a
-million candidates to a stable handful without collapsing to zero — mass concentrating on
-the many weight-equivalent period-2 hypotheses, which is what the convergence argument
-predicts.
+All numbers below use a 2,000,000-draw prior with `l = 115` bits and `t = 100` steps per bit,
+sampled with `random.Random(0)`.
+
+**Sequence prediction.** On `0,1,0,1,...`, `P(next=1)` moves
+`0.493, 0.096, 0.463, 0.737, 0.075, 0.980, 0.006, 0.998, 0.001, 1.0, 0.0, 1.0, ...`: correct
+and confident (within 0.1 of the right bit) from the fifth observation on. The survivor pool falls from 554,886 draws after
+the first bit to a stable 5,965, mass concentrating on the many weight-equivalent period-2
+hypotheses, which is what the convergence argument predicts. The period-5 sequence
+`1,0,0,0,1,...` takes longer: correct and confident from the eleventh observation on, with
+13 surviving programs.
+
+**Learning an environment from actions.** With random actions on `DeterministicBandit`
+(`r = a`), the model's `ξ(r=1 | h, a=1)` reaches 0.95 after 5 cycles and 1.0 after 8, while
+`ξ(r=1 | h, a=0)` falls to about 0.01. About 28,000 draws survive. Roughly 16,000 of them are expected to be the
+2x2 machines that copy the action (1/64 of that class). On `ArmThenCollect` (`r = 1` only for a 0 played right after a 1) the
+pool shrinks to 172 distinct programs in 20 cycles. By then it predicts the payoff after an arming 1
+with probability 0.75 to 0.99, but it is still unsure what happens after two 0s in a row
+(about 0.36 instead of 0). That case comes up rarely under random actions.
 
 Two failure modes, both structural rather than a matter of sample budget:
 
 - **Sequences needing a counter.** A doubling-block sequence (runs of length
-  1,1,2,2,4,4,8,8,...) empties the survivor pool after ~15 observations and
+  1,1,2,2,4,4,8,8,...) empties the survivor pool after 11 observations and
   `predict_next` falls back to 0.5. Counting needs enough states and transitions to
   implement a counter, and those classes are exactly the ones the prior starves. The
   theory guarantees convergence only when the true program lies inside the sampled
   space.
-- **Stochastic sources.** A biased coin cannot be modelled at all. Every candidate runs
-  on an empty tape and produces one fixed output string, so enough Bernoulli bits
-  eliminate every hypothesis in turn. The fix is in Hutter's original formulation: a
-  second read-only random input tape, so `M` becomes a weighted sum over program
-  *behaviours* rather than a consistency filter over program *outputs*.
+- **Stochastic sources.** A biased coin cannot be modelled at all. Each candidate is a
+  deterministic function of the actions it has been fed, so a single wrong percept
+  eliminates it, and enough coin flips eliminate every hypothesis in turn. On `CoinFlip`
+  a 300,000-draw pool is empty after 6 cycles. Two fixes: a second read-only random input
+  tape, as in Hutter's formulation, so `M` becomes a weighted sum over program
+  *behaviours* rather than a consistency filter over program *outputs*; or a small noise
+  likelihood per program instead of hard elimination.
 
 ## Roadmap
 
-- Random input tape, so stochastic environments are representable
+- Stochastic environments: a random input tape or a noise likelihood per program
 - Expectimax planner over the mixture (exact for small horizons, then ρUCT) — the step from
   predictor to agent
 - Run the agent in the toy environments and compare against random and optimal play
