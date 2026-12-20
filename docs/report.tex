@@ -43,7 +43,8 @@ together with the machinery required to build it: Turing and universal Turing ma
 a bounded Kolmogorov complexity calculator, a Solomonoff universal predictor with a
 stratified Monte Carlo sampler over its hypothesis space, its extension to an
 action-conditional environment model that learns simple toy environments from the agent's
-actions, and (in future work) an expectimax planner that chooses those actions. The work is
+actions, and an expectimax agent that plans over that model and learns to act optimally in
+those environments from a sampled prior. The work is
 organised as a sequence of self-contained stages, each described in its own section,
 together with a retrospective on the development process itself.
 \end{abstract}
@@ -642,6 +643,118 @@ The three cheapest classes -- $2\times2$, $4\times2$, and $2\times4$ -- together
 for $84.7\%$ of all prior mass at this length budget, a direct, measured illustration of
 how sharply the Solomonoff prior favours short descriptions.
 
+\section{The Expectimax Agent}
+\label{sec:agent}
+
+\subsection{The Agent Setting}
+
+An agent interacts with its environment in cycles $k = 1, 2, \ldots$. In cycle $k$ it sends
+an action $a_k$, and the environment replies with a percept $x_k = (o_k, r_k)$: an
+observation and a reward (Hutter, 2007, Definition~1; Veness et al., 2011, \S2,
+\url{https://arxiv.org/abs/0909.0801}). The history $h = a_1 x_1 \ldots a_{k-1} x_{k-1}$ is
+everything so far, and the agent's goal is to collect as much reward as possible. The
+environment model of Section~\ref{sec:predictor}, with actions fed as described there,
+supplies the predictive probability $\xi(x \mid h, a)$ of every percept given the history and
+a candidate action. The toy environments used here all have one action bit and one reward
+bit: the \emph{bandit} $r_k = a_k$; \emph{arm-then-collect}, in which a hidden bit remembers
+the previous action and $r_k = a_{k-1} \wedge \lnot a_k$, so that pressing $1$ arms and
+pressing $0$ afterwards collects; and \emph{coin flip}, in which the agent guesses a biased
+coin, observed through one observation bit.
+
+\subsection{Expectimax}
+
+The value of a history with $m$ cycles left to plan is
+\[
+  V_m(h) \;=\; \max_{a} \sum_{x} \xi(x \mid h, a)\,\big[\, r(x) + \gamma\, V_{m-1}(h\,a\,x) \,\big],
+  \qquad V_0(h) = 0,
+\]
+where $r(x)$ is the reward inside percept $x$ and $\gamma \le 1$ is a discount discussed
+below. The agent plays the maximising action at the root. With $\gamma = 1$ this is the
+finite-horizon expectimax operation of Veness et al.\ (2011, Equations~6 and~7), the
+recursive form of Hutter's AI$\xi$ action rule (Hutter, 2007, Equation~22). It differs from
+the minimax search familiar from chess in one respect: the layer after the agent's move is
+not an adversary taking the minimum but a \emph{chance node} taking an expectation, because
+the environment is not hostile, only uncertain. Computed naively the tree costs
+$O(|\mathcal{A} \times \mathcal{X}|^m)$ model evaluations (Veness et al., 2011, \S4).
+
+\subsection{Branching on What the Survivors Emit}
+
+Every program in the pool is deterministic, which makes the chance nodes cheap. For an
+action $a$, each surviving program is cloned, the clone is fed $a$ and run for one cycle, and
+the clones are grouped by the percept they emit. Only percepts that some survivor actually
+emits get a branch; the share of surviving draws in a group is exactly $\xi(x \mid h, a)$;
+and the group itself is the set of programs consistent with the branch, so it is the pool
+for the next level down. The tree therefore performs its own filtering, and the model is
+never modified while planning. MC-AIXI, whose model is updated along each simulated path,
+must instead restore that model after every simulation (Veness et al., 2011, \S6). A program
+that halts or stalls before completing its percept is left out of the group and of the
+total, as in prediction; an action on which no survivor has an opinion is assigned value
+$0$. Because draw counts and rewards are integers, every value is an exact rational, and the
+implementation computes it with Python's \texttt{Fraction}: a tie between two actions is a
+genuine tie, broken at random, rather than an artefact of rounding.
+
+As a worked example, take a pool of five hypotheses with draw counts as weights: always-$0$
+($4$ draws), always-$1$ ($4$), copy $r_k = a_k$ ($2$), flip $r_k = 1 - a_k$ ($2$), and echo
+$r_k = a_{k-1}$ with $a_0 = 0$ ($1$). With $m = 1$ both actions are worth $6/13$: playing
+$1$ pays $1$ under always-$1$ and copy, playing $0$ pays $1$ under always-$1$ and flip. With
+$m = 2$ the tie breaks. After playing $1$ and receiving $0$, the survivors are always-$0$,
+flip and echo, now remembering $1$, and playing $0$ next pays with probability $3/7$; after
+receiving $1$, only always-$1$ and copy survive, and playing $1$ again pays for certain. So
+playing $1$ is worth $\tfrac{6}{13}\cdot 2 + \tfrac{7}{13}\cdot\tfrac{3}{7} = 15/13$, against
+$14/13$ for playing $0$, whose best continuation after a $0$ pays only $2/7$. The whole
+difference comes from echo: after a $1$ it pays on the next cycle whatever is played, which a
+one-step look cannot see. The test suite checks both values exactly.
+
+The search is depth-first, so the clones alive at any moment are those along the current
+path: at most about one pool's worth per level. Cost grows with the number of distinct
+survivors, which is large only before any data has arrived. When more than a fixed number of
+draws survive (5{,}000 by default), the agent plans on a sample of that size drawn from the
+posterior, with programs weighted by their counts, rather than on the whole pool.
+
+\subsection{The Horizon Effect}
+
+The first version of the agent, given the \emph{true} arm-then-collect environment as its
+model, averaged a reward of $0.37$ over $100$ cycles with $m = 2$, where optimal play
+alternates $1, 0, 1, 0, \ldots$ for $0.5$. The planner was correct; the objective was not
+sufficient. Table~\ref{tab:horizon} lists the undiscounted values.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{rcccc}
+\toprule
+& \multicolumn{2}{c}{unarmed} & \multicolumn{2}{c}{armed} \\
+$m$ & $a = 0$ & $a = 1$ & $a = 0$ & $a = 1$ \\
+\midrule
+1 & 0 & 0 & 1 & 0 \\
+2 & 0 & 1 & 1 & 1 \\
+3 & 1 & 1 & 2 & 1 \\
+4 & 1 & 2 & 2 & 2 \\
+5 & 2 & 2 & 3 & 2 \\
+\bottomrule
+\end{tabular}
+\caption{Undiscounted $m$-horizon values in arm-then-collect, under the true environment.}
+\label{tab:horizon}
+\end{table}
+
+For every even $m$, collecting now ($0,1,0,1,\ldots$) and waiting ($1,0,1,0,\ldots$) both
+fit $m/2$ rewards into the window, so the armed state is a tie; for every odd $m$ the same
+happens in the unarmed state. Whatever the horizon, one of the two states ties, and random
+tie-breaking wastes cycles. This is the horizon effect of a truncated sum: what lies just
+beyond the window is invisible. Hutter discusses the choice of horizon as the main
+arbitrariness of the AI$\xi$ model and notes geometric discounting, $r_k \mapsto \gamma^k
+r_k$, as one remedy, with the caveat that every discount introduces its own time scale
+$(1-\gamma)^{-1}$ (Hutter, 2007, \S4.5). Here a discount $\gamma < 1$ is used for a narrower
+purpose: it makes earlier reward worth slightly more and so breaks exactly these ties. With
+$\gamma = 9/10$ and $m = 2$, arming is worth $\gamma$ against $0$, and collecting $1$ against
+$\gamma$. The implementation keeps $\gamma = 1$, Hutter's undiscounted sum, as the default.
+
+\subsection{The Agent Loop}
+
+Each cycle the agent computes the action values, plays a maximising action (ties broken at
+random), or with a small probability $\varepsilon$ a uniformly random action instead, and
+then commits the action and the percept received to the model, which advances the real
+machines and eliminates the programs that disagree (Section~\ref{sec:predictor}).
+
 \section{Empirical Results}
 \label{sec:results}
 
@@ -678,8 +791,30 @@ only for playing $0$ immediately after a $1$, the pool shrank to $172$ distinct 
 within twenty cycles. By then the model predicted the payoff after an arming $1$ with
 probability between $0.75$ and $0.99$, but remained uncertain after two consecutive $0$s
 (about $0.36$ instead of $0$) -- a history that random actions produce rarely, and one an
-agent choosing its own actions would have reason to test. Choosing those actions is the job
-of the expectimax planner, which is not yet implemented.
+agent choosing its own actions would have reason to test. Section~\ref{sec:acting} lets the
+expectimax agent of Section~\ref{sec:agent} choose them.
+
+\subsection{Acting}
+\label{sec:acting}
+
+With the agent of Section~\ref{sec:agent} choosing the actions ($\varepsilon = 0.05$,
+$\gamma = 9/10$):
+
+\begin{itemize}
+  \item In the bandit, with a 25-bit prior of $20{,}000$ draws and $m = 1$, the agent averaged
+  $0.975$ over $200$ cycles, against $0.48$ for random play. With $5\%$ random actions,
+  $0.975$ is the best achievable.
+  \item In arm-then-collect, with a 60-bit prior of $200{,}000$ draws and $m = 2$, the agent
+  averaged $0.483$ over $300$ cycles, against $0.247$ for random play and $0.5$ for optimal
+  play. It settled into the optimal alternation within about six cycles, with $22$ to $56$
+  programs surviving.
+\end{itemize}
+
+The whole run took about five seconds and $260$\,MB. To separate planning errors from
+learning errors, the planner was also tested with the true environment as its model: a pool
+of a single $3 \times 2$ machine implementing arm-then-collect. Discounted with $m = 2$, it
+plays $1, 0, 1, 0, \ldots$ and averages exactly $0.5$; undiscounted it falls short, as
+Section~\ref{sec:agent} explains; and with $m = 1$ it never sees that arming pays.
 
 \subsection{Failure on Sequences Requiring Counters}
 
