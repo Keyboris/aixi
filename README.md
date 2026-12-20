@@ -14,8 +14,9 @@ TuringMachine  ->  Encoder  ->  UniversalTuringMachine  ->  SolomonoffPredictor
                                        +-->  bounded_kolmogorov
 ```
 
-The Solomonoff sequence predictor is working. The expectimax planner that turns the
-predictor into a full agent is not implemented yet.
+The predictor is action-conditional: given the history and a candidate action it gives a
+distribution over the next percept, and it learns the toy environments in `environments.py`.
+The expectimax planner that turns it into a full agent is not implemented yet.
 
 ## Contents
 
@@ -26,11 +27,11 @@ predictor into a full agent is not implemented yet.
 | `universal_turing_machine.py` | Decodes a binary string back into a machine and runs it. Also holds a shortest-first enumerator over all bit strings. |
 | `bounded_kolmogorov.py` | Computes `K_{l,t}(x)`: the length of the shortest program under `l` bits that outputs `x` within `t` steps. |
 | `TMEnumerator.py` | Stratified Monte Carlo sampler over the hypothesis space, with exact integer mass arithmetic and diagnostics. |
-| `solomonoff_predictor.py` | The universal predictor: samples programs, keeps each as a live machine advanced one bit per observation, filters by consistency with observations, predicts the next bit. |
-| `test_predictor.py` | Tests for the machine, the sampler and the predictor (`python -m pytest test_predictor.py`, or `python test_predictor.py`). |
+| `solomonoff_predictor.py` | The universal mixture: samples programs, keeps each as a live machine advanced one cycle at a time, predicts the next percept for any action (`predict`), and filters by consistency with what really happened (`update`). Plain sequence prediction (`predict_next`) is the no-action special case. |
+| `environments.py` | Toy environments behind one interface (`step(action) -> (observation, reward)`, fixed bit widths, percept codec): `DeterministicBandit`, `ArmThenCollect`, `CoinFlip`. |
+| `test_predictor.py`, `test_environments.py` | Tests (`python -m pytest`, or run either file directly). |
 | `convergence.py` | Regret and effective-sample-size plots over several environments (`convergence.pdf`/`.png`). Needs `numpy` and `matplotlib`. |
 | `docs/report.tex` | Full technical report — derivations, design rationale, worked encoding example, empirical results. |
-| `docs/research/next-steps-expectimax.md` | Research note: the roadmap from predictor to expectimax agent, with sources. |
 
 Every module has a `main()`, so each stage runs standalone:
 
@@ -39,7 +40,8 @@ python turing_machine.py          # two toy machines: alternating bits, single b
 python encoder.py                 # encode a machine to its bit string
 python universal_turing_machine.py # round-trip encode -> decode -> run
 python TMEnumerator.py            # sampler diagnostics: observed vs expected length distribution
-python solomonoff_predictor.py    # predict a periodic sequence
+python environments.py            # random vs optimal reward in each toy environment
+python solomonoff_predictor.py    # learn the bandit from random actions, then predict a periodic sequence
 ```
 
 Requires Python 3.10+. Standard library only, except `convergence.py`, which plots with `numpy` and `matplotlib`.
@@ -75,6 +77,19 @@ its next bit, halts, or exceeds the per-cycle budget `t`. Nothing is precomputed
 is no cap on sequence length. An agent needs this, because its percepts depend on actions
 that are chosen later. `restart()` rewinds the pool so one sampled prior can be replayed.
 
+**Actions are written under the head.** At the start of each cycle the action's bits are
+written into the tape cells starting under the head, then the machine runs until it has
+emitted one percept (`TuringMachine.run_cycle`). The first step of every cycle therefore reads
+the action, percepts cannot depend on future actions, and programs, encoding and prior are
+unchanged. A machine that needs old actions must keep them in its state. Percepts are encoded
+reward bits first, as Hutter writes `x_k = r_k o_k`. Under this scheme 4,096 of the 262,144
+2x2 machines implement the bandit `r = a` (checked exhaustively in the tests).
+
+**Queries run on clones, commits run on the real machines.** `predict(a)` asks every survivor
+what it *would* emit after `a`, on a `clone()`, so the agent can ask about every action before
+choosing without moving any real machine. `update(percept, a)` then advances the real
+machines for the action actually played and drops those that disagree.
+
 **`K(x)` is an analysis tool; the prior lives in the sampling counts.** Kolmogorov
 complexity is incomputable, so nothing in the predictor calls `bounded_kolmogorov`. The
 sampler already draws each program with probability `∝ 2^-|p|`, so a program's weight is
@@ -107,8 +122,9 @@ Two failure modes, both structural rather than a matter of sample budget:
 ## Roadmap
 
 - Random input tape, so stochastic environments are representable
-- Expectimax planner over the mixture — the step from predictor to agent
-- A toy environment to run the agent in
+- Expectimax planner over the mixture (exact for small horizons, then ρUCT) — the step from
+  predictor to agent
+- Run the agent in the toy environments and compare against random and optimal play
 
 See `docs/report.tex` for the full derivations and the development retrospective.
 
