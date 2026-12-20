@@ -11,14 +11,14 @@ algorithm, which additionally searches for proofs of each policy's value. It is 
 starting from the Turing machine and working up:
 
 ```
-TuringMachine  ->  Encoder  ->  UniversalTuringMachine  ->  SolomonoffPredictor
-                                       |
+TuringMachine  ->  Encoder  ->  UniversalTuringMachine  ->  SolomonoffPredictor  ->  Agent
+                                       |                                            (expectimax)
                                        +-->  bounded_kolmogorov
 ```
 
 The predictor is action-conditional: given the history and a candidate action it gives a
-distribution over the next percept, and it learns the toy environments in `environments.py`.
-The expectimax planner that turns it into a full agent is not implemented yet.
+distribution over the next percept. An expectimax agent plans over it, and learns to act
+optimally in the deterministic toy environments in `environments.py` from a sampled prior.
 
 ## Contents
 
@@ -30,8 +30,9 @@ The expectimax planner that turns it into a full agent is not implemented yet.
 | `bounded_kolmogorov.py` | Computes `K_{l,t}(x)`: the length of the shortest program under `l` bits that outputs `x` within `t` steps. |
 | `TMEnumerator.py` | Stratified Monte Carlo sampler over the hypothesis space, with exact integer mass arithmetic and diagnostics. |
 | `solomonoff_predictor.py` | The universal mixture: samples programs, keeps each as a live machine advanced one cycle at a time, predicts the next percept for any action (`predict`), and filters by consistency with what really happened (`update`). Plain sequence prediction (`predict_next`) is the no-action special case. |
+| `agent.py` | Exact expectimax over the surviving programs, and an agent loop (plan, act, condition the model on the percept). |
 | `environments.py` | Toy environments behind one interface (`step(action) -> (observation, reward)`, fixed bit widths, percept codec): `DeterministicBandit`, `ArmThenCollect`, `CoinFlip`. |
-| `test_predictor.py`, `test_environments.py` | Tests (`python -m pytest`, or run either file directly). |
+| `test_predictor.py`, `test_environments.py`, `test_agent.py` | Tests (`python -m pytest`, or run any file directly). |
 | `convergence.py` | Regret and effective-sample-size plots over several environments (`convergence.pdf`/`.png`). Needs `numpy` and `matplotlib`. |
 | `docs/report.tex` | Full technical report — derivations, design rationale, worked encoding example, empirical results. |
 
@@ -44,6 +45,7 @@ python universal_turing_machine.py # round-trip encode -> decode -> run
 python TMEnumerator.py            # sampler diagnostics: observed vs expected length distribution
 python environments.py            # random vs optimal reward in each toy environment
 python solomonoff_predictor.py    # learn the bandit from random actions, then predict a periodic sequence
+python agent.py                   # the expectimax agent on the bandit and on ArmThenCollect
 ```
 
 Requires Python 3.10+. Standard library only, except `convergence.py`, which plots with `numpy` and `matplotlib`.
@@ -92,6 +94,22 @@ what it *would* emit after `a`, on a `clone()`, so the agent can ask about every
 choosing without moving any real machine. `update(percept, a)` then advances the real
 machines for the action actually played and drops those that disagree.
 
+**Expectimax branches on what the survivors emit.** The value of a history with `m` cycles
+left is the max over actions of the expected reward plus the discounted value of what
+follows, the expectation taken under the mixture. Every program is deterministic, so a chance
+node only branches on percepts some survivor actually emits, and each branch's child pool is
+exactly the programs consistent with it. The tree therefore does its own filtering, on
+clones, and the model is never touched while planning. Values are exact `Fraction`s, so ties
+are real ties, broken at random. Planning is depth-first, so the clones alive at once are the
+ones along the current path. On a pool larger than `plan_limit` draws, the agent plans on a
+posterior sample of that size.
+
+**A finite horizon needs a discount to break ties.** In `ArmThenCollect`, with an even horizon,
+collecting now and waiting both fit `m/2` rewards in the window, and with an odd horizon the
+same happens from the unarmed state. Undiscounted horizon-2 play therefore wastes cycles on
+random tie-breaks (0.37 average instead of 0.5). Any discount below 1 makes earlier reward
+worth slightly more and breaks those ties; `discount=1` is Hutter's undiscounted sum.
+
 **`K(x)` is an analysis tool; the prior lives in the sampling counts.** Kolmogorov
 complexity is incomputable, so nothing in the predictor calls `bounded_kolmogorov`. The
 sampler already draws each program with probability `∝ 2^-|p|`, so a program's weight is
@@ -119,6 +137,16 @@ pool shrinks to 172 distinct programs in 20 cycles. By then it predicts the payo
 with probability 0.75 to 0.99, but it is still unsure what happens after two 0s in a row
 (about 0.36 instead of 0). That case comes up rarely under random actions.
 
+**The agent.** With expectimax choosing the actions (5% random exploration, discount 0.9):
+
+- `DeterministicBandit`, 25-bit / 20,000-draw prior, horizon 1: average reward 0.975 over 200
+  cycles, against 0.48 for random play. 0.975 is the ceiling with 5% exploration.
+- `ArmThenCollect`, 60-bit / 200,000-draw prior, horizon 2: average reward 0.483 over 300
+  cycles, against 0.247 for random play and 0.5 for optimal play. It settles into the optimal
+  arm-collect alternation within about six cycles, with 22–56 programs surviving.
+
+The whole run takes about 5 s and 260 MB.
+
 Two failure modes, both structural rather than a matter of sample budget:
 
 - **Sequences needing a counter.** A doubling-block sequence (runs of length
@@ -138,9 +166,8 @@ Two failure modes, both structural rather than a matter of sample budget:
 ## Roadmap
 
 - Stochastic environments: a random input tape or a noise likelihood per program
-- Expectimax planner over the mixture (exact for small horizons, then ρUCT) — the step from
-  predictor to agent
-- Run the agent in the toy environments and compare against random and optimal play
+- ρUCT (Monte Carlo tree search) for longer horizons, checked against exact expectimax
+- Learning curves against random and optimal play, on more environments
 
 See `docs/report.tex` for the full derivations and the development retrospective.
 

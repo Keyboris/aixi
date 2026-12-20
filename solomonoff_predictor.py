@@ -27,6 +27,21 @@ class _CandidateProgram:
         return f"_CandidateProgram({self.string!r}, count={self.count}, status={self.machine.status})"
 
 
+def branch(pool, action: str, percept_bits: int, budget: int) -> dict:
+    """Split a pool of (machine, count) pairs by the percept each would emit after `action`.
+
+    Every machine is cloned and the clone is advanced one cycle, so the pool itself never moves.
+    Returns {percept: [(advanced clone, count), ...]}. Clones that halt or stall are dropped:
+    they have no opinion on this action."""
+    groups = {}
+    for machine, count in pool:
+        twin = machine.clone()
+        percept = twin.run_cycle(action, percept_bits, budget)
+        if percept is not None:
+            groups.setdefault(percept, []).append((twin, count))
+    return groups
+
+
 class SolomonoffPredictor:
     """Action-conditional mixture over sampled Turing machines.
 
@@ -103,6 +118,11 @@ class SolomonoffPredictor:
             candidate.queries = {}
         self.candidate_programs = list(self._prior)
         self.history = []  #(action, percept) bit strings, one pair per committed cycle
+
+    def pool(self) -> list:
+        """The survivors as (machine, count) pairs, for planning. Pass it to branch(), which only
+        advances clones; do not step these machines directly."""
+        return [(c.machine, c.count) for c in self.candidate_programs]
 
     @property
     def surviving_count(self) -> int:

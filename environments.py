@@ -74,7 +74,9 @@ class DeterministicBandit(Environment):
 
 class ArmThenCollect(Environment):
     """Hidden bit s_k = a_{k-1} (s_1 = 0); r_k = s_k and not a_k. Pressing 1 arms, pressing 0 then
-    collects. Optimal play alternates 1, 0, ... for average reward 1/2; needs a horizon of 2."""
+    collects. Optimal play alternates 1, 0, ... for average reward 1/2. A planner needs a horizon of
+    at least 2 to see that arming pays, and a discount below 1 to break the ties a finite horizon
+    leaves between collecting now and waiting."""
 
     def reset(self, seed=None) -> None:
         super().reset(seed)
